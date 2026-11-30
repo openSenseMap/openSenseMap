@@ -37,6 +37,7 @@ import {
 const DevicesDataRequestSchema = DateRangeQuerySchema.extend({
 	phenomenon: z.string().optional(),
 	grouptag: z.string().optional(),
+	boxId: z.union([z.string(), z.array(z.string())]).optional(),
 	boxid: z.union([z.string(), z.array(z.string())]).optional(),
 	exposure: z.union([ExposureSchema, z.array(ExposureSchema)]).optional(),
 	bbox: BboxSchema,
@@ -61,10 +62,11 @@ const DevicesDataQueryParamsSchema = DateRangeQuerySchema.extend({
 		example: 'co2-campaign',
 	}),
 
-	boxid: z.string().optional().meta({
+	boxId: z.string().optional().meta({
 		description: 'Filter by device ID.',
 		example: '5bdbe70f55d0ad001a04edc9',
 	}),
+	boxid: z.string().optional(),
 
 	exposure: ExposureSchema.optional(),
 

@@ -59,25 +59,14 @@ const SensorDataQueryParamsSchema = DateRangeQuerySchema.extend({
 
 const SensorMeasurementSchema = z
 	.object({
-		sensorId: z.string().meta({
-			description: 'ID of the sensor this measurement belongs to',
-			example: '6649b23072c4c40007105953',
-		}),
-
-		time: z.iso.datetime().meta({
+		createdAt: z.iso.datetime().meta({
 			description: 'Measurement timestamp',
 			example: '2025-11-06T23:59:57.189Z',
 		}),
 
-		value: z.number().nullable().meta({
+		value: z.string().nullable().meta({
 			description: 'Measured value',
-			example: 4.78,
-		}),
-
-		locationId: z.union([z.string(), z.number()]).nullable().meta({
-			description:
-				'ID of the location associated with this measurement. Depending on serialization this may be returned as a string or number.',
-			example: '5752066',
+			example: '4.78',
 		}),
 
 		isOutlier: z.boolean().optional().meta({
@@ -99,16 +88,12 @@ const SensorMeasurementsJsonResponseSchema = z
 			'Up to 10000 measurements from a sensor for the requested time frame.',
 		example: [
 			{
-				sensorId: '6649b23072c4c40007105953',
-				time: '2025-11-06T23:59:57.189Z',
-				value: 4.78,
-				locationId: '5752066',
+				createdAt: '2025-11-06T23:59:57.189Z',
+				value: '4.78',
 			},
 			{
-				sensorId: '6649b23072c4c40007105953',
-				time: '2025-11-06T23:57:06.030Z',
-				value: 4.13,
-				locationId: '5752066',
+				createdAt: '2025-11-06T23:57:06.030Z',
+				value: '4.13',
 			},
 		],
 	})
@@ -214,11 +199,19 @@ export const loader = async ({
 			headers: headers,
 		}
 
-		if (format == 'json') return Response.json(meas, responseInit)
-		else {
-			const csv = getCsv(meas, delimiter == 'comma' ? ',' : ';')
-			return new Response(csv, responseInit)
+		if (format === 'json') {
+			return Response.json(
+				meas.map((measurement) => ({
+					createdAt: new Date(measurement.time).toISOString(),
+					value: measurement.value?.toString() ?? null,
+					isOutlier:
+						'isOutlier' in measurement ? measurement.isOutlier : undefined,
+				})),
+				responseInit,
+			)
 		}
+		const csv = getCsv(meas, delimiter == 'comma' ? ',' : ';')
+		return new Response(csv, responseInit)
 	} catch {
 		return StandardResponse.internalServerError()
 	}

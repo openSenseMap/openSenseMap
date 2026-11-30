@@ -31,6 +31,7 @@ describe('openSenseMap API: /boxes/data', () => {
 	let deviceId = ''
 	let outdoorDeviceId = ''
 	let sensorId = ''
+	let latestMeasurementTime: number
 
 	const expectedMeasurementsCount = 10
 
@@ -105,12 +106,12 @@ describe('openSenseMap API: /boxes/data', () => {
 		sensorId = createdSensor.id
 
 		// Create test measurements
-		const now = new Date()
+		latestMeasurementTime = Date.now()
 		const measurements = []
 		for (let i = 0; i < expectedMeasurementsCount; i++) {
 			measurements.push({
 				sensorId: sensorId,
-				time: new Date(now.getTime() - i * 60000), // 1 minute apart
+				time: new Date(latestMeasurementTime - i * 60000), // 1 minute apart
 				value: 20 + Math.random() * 10, // 20-30°C
 			})
 		}
@@ -156,8 +157,10 @@ describe('openSenseMap API: /boxes/data', () => {
 	// ---------------------------
 	// JSON
 	// ---------------------------
-	it('GET /boxes/data JSON', async () => {
-		const url = `${BASE_URL}/api/boxes/data?boxid=${deviceId}&phenomenon=Temperatur&format=json&columns=sensorId,value,lat,lon`
+	it('GET /boxes/data JSON honors legacy box and date parameters', async () => {
+		const from = new Date(latestMeasurementTime - 150_000).toISOString()
+		const to = new Date(latestMeasurementTime - 30_000).toISOString()
+		const url = `${BASE_URL}/api/boxes/data?boxId=${deviceId}&phenomenon=Temperatur&format=json&columns=sensorId,value,lat,lon&from-date=${from}&to-date=${to}`
 		const req = new Request(url, {
 			headers: { Authorization: `Bearer ${jwt}` },
 		})
@@ -171,7 +174,7 @@ describe('openSenseMap API: /boxes/data', () => {
 
 		const body = await res.json()
 		expect(Array.isArray(body)).toBe(true)
-		expect(body.length).toBeGreaterThan(0)
+		expect(body).toHaveLength(2)
 
 		for (const m of body) {
 			expect(m.sensorId).toBeDefined()
