@@ -300,7 +300,8 @@ const parsePathParams = (params: Route.LoaderArgs['params']) => {
 }
 
 const okDeviceResponse = async (device: unknown) => {
-	const apiDevice = transformDeviceToApiFormat(device as any)
+	const { access_token: _accessToken, ...apiDevice } =
+		transformDeviceToApiFormat(device as any)
 	const parsed = await ApiDeviceSchema.safeParseAsync(apiDevice)
 
 	if (!parsed.success) {
