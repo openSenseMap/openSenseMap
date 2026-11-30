@@ -4,7 +4,7 @@ import { type FileUpload, parseFormData } from '@mjackson/form-data-parser'
 import { and, eq, isNull } from 'drizzle-orm'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { data, redirect, Form, useNavigate } from 'react-router'
+import { data, redirect, Form, useNavigate, useNavigation } from 'react-router'
 import { z } from 'zod'
 import { type Route } from './+types/settings.profile.photo'
 import { Avatar, AvatarFallback, AvatarImage } from '~/components/ui/avatar'
@@ -74,9 +74,12 @@ export async function action({ request }: Route.ActionArgs) {
 		async (file: FileUpload) => uploadHandler(file),
 	)
 
-	const submission = parseWithZod(formData, { schema: PhotoFormSchema })
+	const removingPhoto = formData.get('intent') === 'remove-photo'
+	const submission = removingPhoto
+		? null
+		: parseWithZod(formData, { schema: PhotoFormSchema })
 
-	if (submission.status !== 'success') {
+	if (submission && submission.status !== 'success') {
 		return data(
 			{
 				status: 'error',
@@ -85,8 +88,6 @@ export async function action({ request }: Route.ActionArgs) {
 			{ status: 400 },
 		)
 	}
-
-	const { photoFile } = submission.payload as { photoFile: File }
 
 	const existingProfile = await drizzleClient.query.profile.findFirst({
 		where: (profile, { eq }) => eq(profile.userId, userId),
@@ -97,14 +98,24 @@ export async function action({ request }: Route.ActionArgs) {
 	}
 
 	const oldImageKey = existingProfile.image
-	let newImageKey: string | undefined
+	if (removingPhoto && oldImageKey === null) {
+		return redirect('/settings/profile')
+	}
+
+	let newImageKey: string | null = null
 
 	try {
-		newImageKey = await uploadProfileImage(existingProfile.id, photoFile)
+		if (submission) {
+			newImageKey = await uploadProfileImage(
+				existingProfile.id,
+				submission.value.photoFile,
+			)
+		}
 
-		const imageHasNotChanged = oldImageKey
-			? eq(profile.image, oldImageKey)
-			: isNull(profile.image)
+		const imageHasNotChanged =
+			oldImageKey === null
+				? isNull(profile.image)
+				: eq(profile.image, oldImageKey)
 		const [updatedProfile] = await drizzleClient
 			.update(profile)
 			.set({ image: newImageKey })
@@ -112,7 +123,7 @@ export async function action({ request }: Route.ActionArgs) {
 			.returning({ id: profile.id })
 
 		if (!updatedProfile) {
-			throw new Response('Profile image changed during upload', { status: 409 })
+			throw new Response('Profile image changed during update', { status: 409 })
 		}
 	} catch (error) {
 		if (newImageKey && newImageKey !== oldImageKey) {
@@ -149,6 +160,7 @@ export default function PhotoChooserModal({
 	const [newImageSrc, setNewImageSrc] = useState<string | null>(null)
 	const fileInputRef = useRef<HTMLInputElement>(null)
 	const navigate = useNavigate()
+	const navigation = useNavigation()
 	const [form, { photoFile }] = useForm({
 		id: 'profile-photo',
 		constraint: getZodConstraint(PhotoFormSchema),
@@ -172,13 +184,7 @@ export default function PhotoChooserModal({
 				<DialogHeader>
 					<DialogTitle>{t('profile_photo')}</DialogTitle>
 				</DialogHeader>
-				<Form
-					method="post"
-					encType="multipart/form-data"
-					className="mt-8 flex flex-col items-center justify-center gap-10"
-					onReset={() => setNewImageSrc(null)}
-					{...getFormProps(form)}
-				>
+				<div className="mt-8 flex flex-col items-center justify-center gap-10">
 					<Avatar className="h-64 w-64">
 						<AvatarImage
 							className="aspect-auto h-full w-full rounded-full object-cover"
@@ -194,42 +200,68 @@ export default function PhotoChooserModal({
 							{getInitials(data.profile?.displayName ?? '')}
 						</AvatarFallback>
 					</Avatar>
-					{/* <ErrorList errors={photoFile.errors} id={photoFile.id} /> */}
-					<input
-						{...getInputProps(photoFile, { type: 'file' })}
-						ref={fileInputRef}
-						type="file"
-						accept="image/jpeg,image/png,image/webp"
-						className="sr-only"
-						tabIndex={-1}
-						onChange={(e) => {
-							const file = e.currentTarget.files?.[0]
-							if (file) {
-								const reader = new FileReader()
-								reader.onload = (event) => {
-									setNewImageSrc(event.target?.result?.toString() ?? null)
-								}
-								reader.readAsDataURL(file)
-							}
-						}}
-					/>
-					{newImageSrc ? (
-						<div className="flex gap-4">
-							<Button type="submit">{t('save_photo')}</Button>
-							<Button type="reset">{t('reset')}</Button>
-						</div>
-					) : (
-						<div className="flex gap-4">
-							<Button
-								type="button"
-								onClick={() => fileInputRef.current?.click()}
-							>
-								{t('change')}
-							</Button>
-						</div>
-					)}
-					{/* <ErrorList errors={form.errors} /> */}
-				</Form>
+					<div className="flex flex-wrap justify-center gap-4">
+						<Form
+							method="post"
+							encType="multipart/form-data"
+							className="flex gap-4"
+							onReset={() => setNewImageSrc(null)}
+							{...getFormProps(form)}
+						>
+							{/* <ErrorList errors={photoFile.errors} id={photoFile.id} /> */}
+							<input
+								{...getInputProps(photoFile, { type: 'file' })}
+								ref={fileInputRef}
+								type="file"
+								accept="image/jpeg,image/png,image/webp"
+								className="sr-only"
+								tabIndex={-1}
+								onChange={(e) => {
+									const file = e.currentTarget.files?.[0]
+									if (file) {
+										const reader = new FileReader()
+										reader.onload = () => {
+											setNewImageSrc(
+												typeof reader.result === 'string'
+													? reader.result
+													: null,
+											)
+										}
+										reader.readAsDataURL(file)
+									}
+								}}
+							/>
+							{newImageSrc ? (
+								<>
+									<Button type="submit">{t('save_photo')}</Button>
+									<Button type="reset">{t('reset')}</Button>
+								</>
+							) : (
+								<Button
+									type="button"
+									disabled={navigation.state !== 'idle'}
+									onClick={() => fileInputRef.current?.click()}
+								>
+									{t('change')}
+								</Button>
+							)}
+							{/* <ErrorList errors={form.errors} /> */}
+						</Form>
+						{data.profile?.image && !newImageSrc && (
+							<Form method="post">
+								<Button
+									type="submit"
+									name="intent"
+									value="remove-photo"
+									variant="destructive"
+									disabled={navigation.state !== 'idle'}
+								>
+									{t('remove_photo')}
+								</Button>
+							</Form>
+						)}
+					</div>
+				</div>
 			</DialogContent>
 		</Dialog>
 	)
