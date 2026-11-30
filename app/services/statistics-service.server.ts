@@ -9,6 +9,7 @@ export const getApproximateRowCount = async (tableName: string) => {
 
 	return Number(count.approximate_row_count)
 }
+
 /**
  *
  * @param humanReadable
