@@ -22,13 +22,19 @@ export const getCSV = (measurements: any, includeFields: any) => {
 			? { header: 'Value', value: (measurement: any) => measurement.value }
 			: null,
 		includeFields.unit
-			? { header: 'Unit', value: (measurement: any) => measurement.unit }
+			? {
+					header: 'Unit',
+					value: (measurement: any) =>
+						measurement.unit?.trim() === '???' ? null : measurement.unit,
+				}
 			: null,
 		includeFields.timestamp
 			? {
 					header: 'Timestamp',
 					value: (measurement: any) =>
-						formatter.format(new Date(measurement.time)),
+						measurement.time == null
+							? null
+							: new Date(measurement.time).toISOString(),
 				}
 			: null,
 		includeFields.coordinates
