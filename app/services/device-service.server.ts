@@ -284,7 +284,7 @@ type TagRow = {
 
 /**
  * Queries the database for a distinct list of all tags known to the
- * application across all registered devices.
+ * application across all registered (non-archived) devices.
  * @returns An array containing the names of the tags or an empty array if there are none
  */
 export const getTags = async function findTags(): Promise<string[]> {
