@@ -1,8 +1,7 @@
-import { useEffect } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useFetcher, useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Button } from '~/components/ui/button'
-import { type SentryConsentActionData } from '~/routes/resources.sentry-consent'
 import { type SentryPerformanceConsent } from '~/services/sentry-consent.server'
 
 type ConsentProps = {
@@ -11,24 +10,25 @@ type ConsentProps = {
 }
 
 function useSentryPerformanceConsent() {
-	const fetcher = useFetcher<SentryConsentActionData>()
+	const [status, setStatus] = useState<'idle' | 'saving' | 'error'>('idle')
 
-	useEffect(() => {
-		if (fetcher.data && 'ok' in fetcher.data) {
+	const save = async (consent: Exclude<SentryPerformanceConsent, null>) => {
+		setStatus('saving')
+		const response = await fetch('/resources/sentry-consent', {
+			method: 'POST',
+			body: new URLSearchParams({ consent }),
+		}).catch(() => null)
+
+		if (response?.ok) {
 			window.location.reload()
+		} else {
+			setStatus('error')
 		}
-	}, [fetcher.data])
-
-	const save = (consent: Exclude<SentryPerformanceConsent, null>) => {
-		void fetcher.submit(
-			{ consent },
-			{ method: 'post', action: '/resources/sentry-consent' },
-		)
 	}
 
 	return {
-		error: fetcher.data && 'error' in fetcher.data ? fetcher.data.error : null,
-		isSaving: fetcher.state !== 'idle',
+		error: status === 'error',
+		isSaving: status === 'saving',
 		save,
 	}
 }
@@ -38,7 +38,7 @@ function ConsentButtons({
 	onConsent,
 }: {
 	isSaving: boolean
-	onConsent: (consent: Exclude<SentryPerformanceConsent, null>) => void
+	onConsent: (consent: Exclude<SentryPerformanceConsent, null>) => Promise<void>
 }) {
 	const { t } = useTranslation()
 
@@ -48,7 +48,7 @@ function ConsentButtons({
 				type="button"
 				variant="outline"
 				disabled={isSaving}
-				onClick={() => onConsent('denied')}
+				onClick={() => void onConsent('denied')}
 			>
 				{t('sentry_performance_consent_reject')}
 			</Button>
@@ -56,7 +56,7 @@ function ConsentButtons({
 				type="button"
 				variant="outline"
 				disabled={isSaving}
-				onClick={() => onConsent('granted')}
+				onClick={() => void onConsent('granted')}
 			>
 				{t('sentry_performance_consent_accept')}
 			</Button>
