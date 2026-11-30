@@ -11,6 +11,7 @@
 	"markdown_supported": "Markdown ist unterstützt.",
 	"preview": "Vorschau",
 	"image": "Bild",
+	"discard_selected_image": "Ausgewähltes Bild verwerfen",
 	"remove_image": "Bild permanent entfernen",
 	"upload_image": "Bild hochladen",
 	"accepted_formats": "Akzeptierte Formate",
