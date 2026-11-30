@@ -86,7 +86,7 @@ describe('openSenseMap API Routes: /boxes/:deviceId', () => {
 				latitude: 12,
 				longitude: 123,
 				tags: ['testgroup'],
-				useAuth: false,
+				useAuth: true,
 			},
 			(user as User).id,
 		)
@@ -143,10 +143,10 @@ describe('openSenseMap API Routes: /boxes/:deviceId', () => {
 			expect(result.createdAt).toBe(queryableDevice?.createdAt.toISOString())
 		})
 
-		it('should NOT return sensitive data (if any)', () => {
-			// Add assertions for fields that shouldn't be returned
-			// For example, if there are internal fields that shouldn't be exposed:
-			// expect(result.internalField).toBeUndefined()
+		it('omits the device API key from the public response', () => {
+			expect(queryableDevice.apiKey).toBeTruthy()
+			expect(result).not.toHaveProperty('access_token')
+			expect(result).not.toHaveProperty('apiKey')
 		})
 	})
 
