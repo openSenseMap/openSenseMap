@@ -278,8 +278,8 @@ export const deleteDevice = async (
 	return deleteDeviceById({ id: device.id })
 }
 
-type TagsRow = {
-	tags: string[]
+type TagRow = {
+	tag: string
 }
 
 /**
@@ -288,13 +288,16 @@ type TagsRow = {
  * @returns An array containing the names of the tags or an empty array if there are none
  */
 export const getTags = async function findTags(): Promise<string[]> {
-	const result = await drizzleClient.execute<TagsRow>(
+	const result = await drizzleClient.execute<TagRow>(
 		sql`
-			SELECT COALESCE(array_agg(DISTINCT u.val ORDER BY u.val), ARRAY[]::text[]) AS tags
+			SELECT DISTINCT u.val AS tag
 			FROM device d
-			CROSS JOIN LATERAL unnest(d.tags) AS u(val);
+			CROSS JOIN LATERAL unnest(d.tags) AS u(val)
+			WHERE cardinality(d.tags) > 0
+			  AND d.archived_at IS NULL
+			ORDER BY 1;
 		`,
 	)
 
-	return result[0]?.tags ?? []
+	return result.map((row) => row.tag)
 }
