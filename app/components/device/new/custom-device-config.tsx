@@ -596,6 +596,20 @@ export function CustomDeviceConfig() {
 						>
 							{t('add_sensor')}
 						</Button>
+						{!userHasSelectedSchema && sensors.length > 0 && (
+							<div className="border-border bg-muted/20 mt-4 rounded-md border p-3">
+								<p className="text-sm font-medium" role="status">
+									{t('selectedSensors', { count: sensors.length })}
+								</p>
+								<ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+									{sensors.map((sensor, index) => (
+										<li key={index}>
+											{sensor.title} ({sensor.unit})
+										</li>
+									))}
+								</ul>
+							</div>
+						)}
 					</div>
 				</TabsContent>
 
