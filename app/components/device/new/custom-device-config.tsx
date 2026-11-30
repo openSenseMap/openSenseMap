@@ -191,7 +191,10 @@ export function CustomDeviceConfig() {
 	const applySensorSuggestion = (suggestion: SensorWikiAliasSuggestion) => {
 		setNewSensor((prev) => ({
 			...prev,
-			title: suggestion.title,
+			title: getPhenomenonLabel(
+				suggestion.sensorWikiPhenomenon,
+				suggestion.title,
+			),
 			unit: suggestion.unit ?? prev.unit,
 			sensorWikiPhenomenon: suggestion.sensorWikiPhenomenon,
 			sensorWikiUnit: suggestion.sensorWikiUnit,
