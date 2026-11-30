@@ -1123,13 +1123,16 @@ Installed on the school roof.
 													className="h-48 w-48 rounded border border-gray-200 object-cover"
 												/>
 
-												<button
-													type="button"
-													onClick={handleRemoveImagePreview}
-													className="absolute top-0 right-0 rounded-full bg-red-500 p-1 text-white hover:bg-red-600"
-												>
-													<X className="h-4 w-4" />
-												</button>
+												{imageFile ? (
+													<button
+														type="button"
+														aria-label={t('discard_selected_image')}
+														onClick={handleRemoveImagePreview}
+														className="absolute top-0 right-0 rounded-full bg-red-500 p-1 text-white hover:bg-red-600"
+													>
+														<X className="h-4 w-4" />
+													</button>
+												) : null}
 
 												<div className="mt-3 flex gap-2">
 													{imageFile ? (
