@@ -39,6 +39,7 @@ import {
 	AUTOSAVE_DELAY_MS,
 	useAutosaveFetcher,
 } from '~/hooks/use-autosave-fetcher'
+import { getPublicUrl } from '~/lib/public-url'
 import { getInitials } from '~/lib/strings'
 import { shouldRevalidateExceptRootPreferences } from '~/lib/root-preference-revalidation'
 import { requireUserId } from '~/services/session-service.server'
@@ -64,10 +65,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 		throw new Error('Username not found')
 	}
 
-	const publicProfileUrl = new URL(
+	const publicProfileUrl = getPublicUrl(
 		`/profile/${encodeURIComponent(user.name)}`,
-		request.url,
-	).toString()
+		request,
+	)
 
 	return {
 		profile,
@@ -75,10 +76,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 		deviceSchemas: deviceSchemas.map((schema) => ({
 			...schema,
 			versions: schema.versions.map((version) => {
-				const downloadUrl = new URL(
+				const downloadUrl = getPublicUrl(
 					`/resources/device-schema/${version.id}`,
-					request.url,
-				).toString()
+					request,
+				)
 
 				return {
 					...version,
