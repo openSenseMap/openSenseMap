@@ -16,12 +16,30 @@ instructions:
 
 ### System Requirements
 
-- [Node.js](https://nodejs.org/) >= 24.0.0 (see
-  [.node-version](./.node-version))
-- [npm](https://npmjs.com/) >= 11.0.0
-- [nvm](https://github.com/nvm-sh/nvm) >= 4.0.0
+- [Vite+](https://viteplus.dev/guide/) (global `vp` CLI)
 - [git](https://git-scm.com/) >= 2.38.0
 - [Docker](https://www.docker.com) >= 27.0.0
+
+This project uses [Vite+](https://viteplus.dev/) as its single entry point for
+runtime management, package management and running tasks (dev server, tests,
+linting, formatting). Vite+ automatically installs and uses the Node.js version
+pinned in [.node-version](./.node-version) and the package manager of the
+project (npm), so you do not need to install Node.js, npm or a Node version
+manager such as nvm separately.
+
+Install the global `vp` CLI:
+
+```bash
+# macOS / Linux
+curl -fsSL https://vite.plus | bash
+
+# Windows (PowerShell)
+irm https://vite.plus/ps1 | iex
+```
+
+Afterwards open a new shell and verify the installation with `vp help`. You can
+check the resolved Node.js version with `vp env current`. See the
+[Vite+ guide](https://viteplus.dev/guide/) for further details.
 
 ### Variables
 
@@ -42,34 +60,46 @@ above. Elevation lookup additionally requires a GPXZ API key.
 
 1. Clone the repo: `git clone https://github.com/openSenseMap/openSenseMap`
 2. Copy `.env.example` into `.env`
-3. Activate the Node.js version listed in [.node-version](./.node-version) with
-   your preferred version manager
-4. Run `npm install` to install dependencies
-5. Optionally run `docker compose up` to start a docker container running your
+3. Run `vp install` to install dependencies. This also sets up the Git commit
+   hooks (see [Linting and formatting](#linting-and-formatting)).
+4. Optionally run `docker compose up` to start a docker container running your
    local postgres DB (`docker compose up -d` for running container in
    background)
    - If it is the first time doing this, you may need to bootstrap the database
-     by running `npm run db:setup`
-   - If you want some example data run `npm run db:seed`. **WARNING**: Do not
-     run this on a production database. It will delete all existing data.
-6. Run `npm run dev` to start the local server
+     by running `vp run db:setup`
+   - If you want some example data run `vp run db:seed`. **WARNING**: Do not run
+     this on a production database. It will delete all existing data.
+5. Run `vp run dev` to start the local server
 
 ### Linting and formatting
 
 This project uses [Vite+](https://viteplus.dev/) to run
 [Oxlint](https://oxc.rs/docs/guide/usage/linter.html) and
-[Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html). Their configuration
+[Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) too. Their configuration
 lives in `vite.config.ts` and extends
 [@epic-web/config/](https://github.com/epicweb-dev/config).
 
-Run formatting:
+Check formatting, linting and types (route types need to be generated first for
+the type check to work):
 
 ```bash
-npm run format
+vp run typegen
+vp check
 ```
 
-For more options inspect the `package.json` file. Editor integration is provided
-by the recommended Oxc extension listed in `.vscode/extensions.json`.
+`vp check` runs the format check first and stops if there are formatting issues;
+linting only runs once formatting passes. To fix formatting issues run:
+
+```bash
+vp fmt . --write
+```
+
+A pre-commit hook installed by `vp install` (via `vp config`) runs these checks
+on your staged files and fixes what it can. You can manage it with
+`vp hooks status`, `vp hooks disable` and `vp hooks enable`.
+
+Editor integration is provided by the recommended Vite Plus Extension Pack and
+Oxc extension listed in `.vscode/extensions.json`.
 
 Exemplary VSCode config:
 
@@ -335,7 +365,7 @@ tests for [`./app/utils`](./app/utils.ts) name the test file
 
 To run the tests, make sure you have a working database connection (e.g. by
 running `docker compose up` with the corresponding environment variables to use
-your local database). Then simply run `npm test`.
+your local database). Then simply run `vp test`.
 
 ## License
 
