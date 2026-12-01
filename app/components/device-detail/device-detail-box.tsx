@@ -350,7 +350,7 @@ export default function DeviceDetailBox() {
 										<InfoItem
 											icon={Cpu}
 											title={t('sensor_model')}
-											text={data.device.sensorWikiModel || t('unknown')}
+											text={data.device.model || t('unknown')}
 										/>
 										<Separator className="my-2" />
 										<InfoItem
