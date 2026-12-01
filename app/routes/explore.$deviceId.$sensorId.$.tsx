@@ -128,12 +128,14 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
 		// Calculate the time range of the latest 5 trips
 		const latestTripTimeRange = {
-			startTime: latestTrips[0].startTime,
-			endTime: latestTrips[latestTrips.length - 1].endTime,
+			startTime: latestTrips[0]?.startTime,
+			endTime: latestTrips[latestTrips.length - 1]?.endTime,
 		}
 
 		// Filter sensor data to include only the points within the time range of the latest 5 trips
 		const filteredData = normalizedSensor1Data.filter((point) => {
+			if (!latestTripTimeRange.startTime || !latestTripTimeRange.endTime)
+				return false
 			const pointTime = point.time.getTime()
 			const tripStartTime = new Date(latestTripTimeRange.startTime).getTime()
 			const tripEndTime = new Date(latestTripTimeRange.endTime).getTime()
@@ -200,12 +202,14 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
 			// Calculate the time range of the latest 5 trips
 			const latestTripTimeRange = {
-				startTime: latestTrips[0].startTime,
-				endTime: latestTrips[latestTrips.length - 1].endTime,
+				startTime: latestTrips[0]?.startTime,
+				endTime: latestTrips[latestTrips.length - 1]?.endTime,
 			}
 
 			// Filter sensor data to include only the points within the time range of the latest 5 trips
 			const filteredData = normalizedSensor2Data.filter((point) => {
+				if (!latestTripTimeRange.startTime || !latestTripTimeRange.endTime)
+					return false
 				const pointTime = point.time.getTime()
 				const tripStartTime = new Date(latestTripTimeRange.startTime).getTime()
 				const tripEndTime = new Date(latestTripTimeRange.endTime).getTime()
