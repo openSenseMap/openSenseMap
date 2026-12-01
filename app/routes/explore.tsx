@@ -21,7 +21,11 @@ import { type Route } from './+types/explore'
 import Map from '~/components/map'
 import { phenomenonLayers, defaultLayer } from '~/components/map/layers'
 import Legend, { type LegendValue } from '~/components/map/legend'
-import { getDevices, getDevicesWithSensors } from '~/db/models/device.server'
+import {
+	getDevices,
+	getDevicesWithSensors,
+	getDeviceWithoutSensors,
+} from '~/db/models/device.server'
 import { getMeasurement } from '~/db/models/measurement.query.server'
 import { getSensors } from '~/db/models/sensor.server'
 import { type Device } from '~/db/schema'
@@ -331,6 +335,14 @@ export async function action({ request }: { request: Request }) {
 
 	for (const deviceId of deviceIds) {
 		const sensors = await getSensors(deviceId)
+		const selectedDevice =
+			format === 'csv' && includeCoordinates
+				? await getDeviceWithoutSensors({ id: deviceId })
+				: undefined
+		const fallbackLocation =
+			selectedDevice && selectedDevice.exposure !== 'mobile'
+				? { x: selectedDevice.longitude, y: selectedDevice.latitude }
+				: undefined
 
 		const filteredSensors =
 			selectedPhenomena.length > 0
@@ -356,6 +368,7 @@ export async function action({ request }: { request: Request }) {
 			measurement.map((m: any) => {
 				m.title = sensor.title
 				m.unit = sensor.unit
+				if (fallbackLocation) m.location ??= fallbackLocation
 			})
 
 			measurements.push(measurement)
