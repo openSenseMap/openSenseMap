@@ -28,7 +28,9 @@ export const getCSV = (measurements: any, includeFields: any) => {
 			? {
 					header: 'Timestamp',
 					value: (measurement: any) =>
-						formatter.format(new Date(measurement.time)),
+						measurement.time == null
+							? null
+							: new Date(measurement.time).toISOString(),
 				}
 			: null,
 		includeFields.coordinates
