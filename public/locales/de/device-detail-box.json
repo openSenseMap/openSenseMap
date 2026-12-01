@@ -22,7 +22,7 @@
 	},
 	"unknown": "Unbekannt",
 	"height_above_sea_level": "Höhe über dem Meeresspiegel",
-	"sensor_model": "Sensormodell",
+	"device_model": "Gerätemodell",
 	"last_updated": "Zuletzt aktualisiert",
 	"created_at": "Erstellt am",
 	"expires_at": "Läuft ab am",
