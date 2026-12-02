@@ -149,13 +149,17 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
 				? undefined
 				: 0
 
+	// `load` is stable across fetcher state changes, unlike the fetcher object
+	// itself, so depending on it avoids re-requesting after each load.
+	const loadMeasurementEstimate = measurementFetcher.load
+
 	useEffect(() => {
 		if (profileUserId) {
-			void measurementFetcher.load(
+			void loadMeasurementEstimate(
 				`/resources/profile-measurement-estimate/${encodeURIComponent(profileUserId)}`,
 			)
 		}
-	}, [profileUserId, measurementFetcher])
+	}, [profileUserId, loadMeasurementEstimate])
 
 	const { t, i18n } = useTranslation('profile')
 	const columnsTranslation = useTranslation('data-table')
@@ -232,7 +236,7 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
 							<div className="flex flex-row items-center gap-1 text-sm text-gray-500 dark:text-gray-400">
 								{t('measurements')}
 								<Tooltip>
-									<TooltipTrigger>
+									<TooltipTrigger aria-label={t('measurements')}>
 										<InfoIcon className="text-muted-foreground h-4 w-4" />
 									</TooltipTrigger>
 									<TooltipContent className="max-w-[32ch]">
