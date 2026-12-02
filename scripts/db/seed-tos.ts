@@ -44,7 +44,7 @@ Ziel ist es, eine offene Datengrundlage für Bildung, Umwelt- und Klimaschutz, B
 
 Verbundene Dienste:
 
-- https://community.staging.opensensemap.org
+- https://community.opensensemap.org
 - https://ttn.opensensemap.org
 - https://mqtt.opensensemap.org
 
@@ -170,7 +170,7 @@ Ziel ist es, eine offene Datengrundlage für Bildung, Umwelt- und Klimaschutz, B
 
 Verbundene Dienste:
 
-- https://community.staging.opensensemap.org
+- https://community.opensensemap.org
 - https://ttn.opensensemap.org
 - https://mqtt.opensensemap.org
 

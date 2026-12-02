@@ -1,8 +1,7 @@
 ![openSenseMap](https://github.com/openSenseMap/frontend/blob/dev/public/img/openSenseMap.png)
 
-This repository contains the code of the redeveloped _openSenseMap_ currently
-running as a public beta at
-[https://staging.opensensemap.org](https://staging.opensensemap.org).
+This repository contains the code of the
+[_openSenseMap_](https://opensensemap.org).
 
 <img width="1510" height="858" alt="Screenshot OSeM" src="https://github.com/user-attachments/assets/70da4cff-1751-4a13-89e8-607a5198df37">
 
@@ -47,7 +46,7 @@ You can configure the API endpoint using the following environmental variables:
 
 | ENV          | Default value                                            |
 | ------------ | -------------------------------------------------------- |
-| OSEM_API_URL | https://api.testing.opensensemap.org                     |
+| OSEM_API_URL | https://api.opensensemap.org                             |
 | DATABASE_URL | `postgresql://postgres:postgres@localhost:5432/postgres` |
 | GPXZ_API_URL | `https://api-eu.gpxz.io/v1/elevation/points`             |
 | GPXZ_API_KEY | `YOUR_GPXZ_API_KEY`                                      |
