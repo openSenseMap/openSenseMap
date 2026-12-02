@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { redirect, useFetcher } from 'react-router'
 import { type Route } from './+types/profile.$username'
 import { type loader as measurementEstimateLoader } from './resources.profile-measurement-estimate.$userId'
-import { getColumns, type SenseBox } from '~/components/mydevices/dt/columns'
+import { getColumns } from '~/components/mydevices/dt/columns'
 import {
 	type CustomTableFeatures,
 	DataTable,
@@ -27,6 +27,12 @@ import { claimDevice } from '~/services/transfer-service.server'
 import { userNameFromURl } from '~/services/user-service.server'
 import { useHydrated } from '~/hooks/use-hydrated'
 import { type ColumnDef, type RowData } from '@tanstack/react-table'
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from '~/components/ui/tooltip'
+import { InfoIcon } from 'lucide-react'
 
 export { shouldRevalidateExceptRootPreferences as shouldRevalidate }
 
@@ -143,13 +149,17 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
 				? undefined
 				: 0
 
+	// `load` is stable across fetcher state changes, unlike the fetcher object
+	// itself, so depending on it avoids re-requesting after each load.
+	const loadMeasurementEstimate = measurementFetcher.load
+
 	useEffect(() => {
 		if (profileUserId) {
-			void measurementFetcher.load(
+			void loadMeasurementEstimate(
 				`/resources/profile-measurement-estimate/${encodeURIComponent(profileUserId)}`,
 			)
 		}
-	}, [profileUserId, measurementFetcher.load])
+	}, [profileUserId, loadMeasurementEstimate])
 
 	const { t, i18n } = useTranslation('profile')
 	const columnsTranslation = useTranslation('data-table')
@@ -223,9 +233,17 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
 									`≈${formatCount(estimatedMeasurementCount)}`
 								)}
 							</div>
-							<span className="text-sm text-gray-500 dark:text-gray-400">
+							<div className="flex flex-row items-center gap-1 text-sm text-gray-500 dark:text-gray-400">
 								{t('measurements')}
-							</span>
+								<Tooltip>
+									<TooltipTrigger aria-label={t('measurements')}>
+										<InfoIcon className="text-muted-foreground h-4 w-4" />
+									</TooltipTrigger>
+									<TooltipContent className="max-w-[32ch]">
+										<p>{t('measurements_estimate_hint')}</p>
+									</TooltipContent>
+								</Tooltip>
+							</div>
 						</div>
 					</div>
 				</div>

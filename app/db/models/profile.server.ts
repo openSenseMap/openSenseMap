@@ -8,6 +8,7 @@ import {
 	device,
 	sensor,
 	measurements10minView,
+	measurements1dayView,
 } from '~/db/schema'
 import type * as schema from '~/db/schema'
 import { drizzleClient } from '~/db.server'
@@ -55,16 +56,39 @@ export async function getProfileSensorCount(deviceIds: string[]) {
 	return drizzleClient.$count(sensor, inArray(sensor.deviceId, deviceIds))
 }
 
-// The ten-minute aggregate stores raw measurement counts per bucket.
+/**
+ * Uses the 1day and 10min aggregate tables to estimate the number of measurements taken by
+ * all sensors beloging to a single user.
+ * @param userId userId to get the estimated measurement count for
+ * @returns A number indicating the approximate number of measurements of a user
+ */
 export async function getProfileEstimatedMeasurementCount(userId: User['id']) {
-	const [result] = await drizzleClient
-		.select({
-			count: sql<string>`coalesce(sum(${measurements10minView.total_values}), 0)`,
-		})
-		.from(measurements10minView)
-		.innerJoin(sensor, eq(measurements10minView.sensorId, sensor.id))
-		.innerJoin(device, eq(sensor.deviceId, device.id))
-		.where(eq(device.userId, userId))
+	// The daily aggregate gives one row per day with the total number of
+	// measurements taken per sensor, so its cheaper to sum up via that.
+	// However updates would only occur daily (which can be misleading),
+	// so the values from the 10 min aggregates are added.
+	const [result] = await drizzleClient.execute<{ count: string }>(sql`
+		with user_sensors as (
+			select s.id from ${sensor} s
+			join ${device} d on d.id = s.device_id
+			where d.user_id = ${userId}
+		)
+		select
+			-- 1 day aggregate sum
+			(select coalesce(sum(num_vals(m.percentile_1day)), 0)
+				from measurement_1day m
+				where m.sensor_id in (select id from user_sensors)
+				-- 1 day aggregates are kept for 24 months, but we only estimate over 12 months
+				-- because thats where we have raw data for
+				and time >= now() - interval '12 months'
+				and time < time_bucket('1 day', now()))
+			-- todays 10min aggregate sum
+			+ (select coalesce(sum(num_vals(percentile_10min)), 0)
+				from measurement_10min
+				where sensor_id in (select id from user_sensors)
+				and time >= time_bucket('1 day', now()))
+			as count
+	`)
 
 	return Number(result?.count ?? 0)
 }
