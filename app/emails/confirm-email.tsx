@@ -20,7 +20,8 @@ const messages = {
 		link: 'Confirm email address',
 		hint: 'If you are unable to click the link, you can also open this address with your web browser:',
 		warn: "If you didn't request this, please ignore this email.",
-		support: 'If you have any questions, feel free to write us an email to:',
+		support:
+			'If you are experiencing any issues regarding verification, feel free to write us an email to:',
 		salutation: 'Best wishes, your openSenseMap Team',
 	},
 	de: {
@@ -32,7 +33,8 @@ const messages = {
 		link: 'E-Mail bestätigen',
 		hint: 'Wenn sich der Link nicht anklicken lässt, kannst du auch diese Adresse kopieren und mit deinem Browser öffnen:',
 		warn: 'Falls du keine Änderung deiner E-Mail Adresse angefordert hast, ignoriere diese E-Mail.',
-		support: 'Wenn Du Fragen hast schreib uns eine Mail an:',
+		support:
+			'Falls du Probleme bei der Bestätigung hast, kannst du uns gerne eine E-Mail schreiben an:',
 		salutation: 'Viele Grüße, dein openSenseMap Team',
 	},
 }

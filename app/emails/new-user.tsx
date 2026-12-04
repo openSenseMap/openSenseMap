@@ -22,7 +22,7 @@ const messages = {
 		confirm: 'Please confirm your email address. Just click on this',
 		hint: 'If you are unable to click the link, you can also open this address with your web browser:',
 		support:
-			'If you have questions or suggestions please do not answer on this email directly, but feel free to send a mail to:',
+			'If you are experiencing any issues regarding verification, feel free to write us an email to:',
 		salutation: 'Best wishes your openSenseMap Team',
 	},
 	de: {
@@ -37,7 +37,7 @@ const messages = {
 			'Bitte bestätige außerdem deine E-Mail Adresse. Klicke einfach auf diesen',
 		hint: 'Wenn sich der Link nicht anklicken lässt, kannst du auch diese Adresse kopieren und mit deinem Browser öffnen:',
 		support:
-			'Bitte antworte nicht direkt auf diese Mail. Falls du Fragen oder Anmerkungen hast schreibe uns gerne eine Nachricht an',
+			'Falls du Probleme bei der Bestätigung hast, kannst du uns gerne eine E-Mail schreiben an:',
 		salutation: 'Dein openSenseMap Team',
 	},
 }

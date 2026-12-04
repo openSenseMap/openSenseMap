@@ -31,7 +31,7 @@ export const messages = {
 		yourDevice: 'Your device ID is: ',
 		viewDeviceAt: 'You can view your device at this location: ',
 		support:
-			'If you have any questions, feel free to reach out on GitHub or write an email to: ',
+			'If you have any questions, feel free to reach out via the forum or on GitHub.',
 		closing: 'The openSenseMap team wishes you a lot of fun',
 		attachment: '',
 		attachmentLink: '',
@@ -47,7 +47,7 @@ export const messages = {
 		viewDeviceAt:
 			'Du findest deine Station auf der openSenseMap unter dieser Adresse: ',
 		support:
-			'Wenn Du Fragen hast, kontaktiere uns über GitHub oder schreib uns eine Mail an: ',
+			'Wenn Du Fragen hast, kontaktiere uns über das Forum oder per GitHub.',
 		closing: 'Viel Spaß wünscht dein openSenseMap Team',
 		attachment: '',
 		attachmentLink: '',
@@ -134,16 +134,27 @@ export const BaseNewDeviceEmail = ({
 						</Text>
 					)}
 					<Text>
-						{i.formatMessage({ id: 'support' })} {}
+						{i.formatMessage({ id: 'support' })} <br />
 						<Link
 							style={{
 								color: '#2754C5',
 								fontSize: '14px',
 								textDecoration: 'underline',
 							}}
-							href={`mailto:info@opensensemap.org?Subject=Hilfe%20bei%20der%20Einrichtung&body=Bitte%20bei%20jeder%20Anfrage%20die%20ID%20(${device.id})%20mit%20angeben.%20Danke!`}
+							href={'https://community.opensensemap.org/'}
 						>
-							info@opensensemap.org
+							openSenseMap Forum
+						</Link>{' '}
+						/{' '}
+						<Link
+							style={{
+								color: '#2754C5',
+								fontSize: '14px',
+								textDecoration: 'underline',
+							}}
+							href={'https://github.com/opensensemap/opensensemap'}
+						>
+							GitHub
 						</Link>
 					</Text>
 					<Text>{i.formatMessage({ id: 'closing' })}</Text>

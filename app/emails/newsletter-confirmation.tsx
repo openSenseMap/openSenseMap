@@ -21,7 +21,8 @@ const messages = {
 		hint: 'If you are unable to click the link, you can also open this address with your web browser:',
 		valid: 'This link is valid for 7 days.',
 		ignore: "If you didn't request this, please ignore this email.",
-		support: 'If you have any questions, feel free to write us an email to:',
+		support:
+			'If you have any questions, feel free to reach out via the forum or on GitHub.',
 		salutation: 'Best wishes your openSenseMap Team',
 	},
 	de: {
@@ -35,7 +36,8 @@ const messages = {
 		valid: 'Dieser Link ist 7 Tage gültig.',
 		ignore:
 			'Falls du die Info-Mails nicht angefordert hast, ignoriere diese E-Mail.',
-		support: 'Wenn du Fragen hast, schreib uns eine Mail an:',
+		support:
+			'Wenn Du Fragen hast, kontaktiere uns über das Forum oder per GitHub.',
 		salutation: 'Viele Grüße, dein openSenseMap Team',
 	},
 }
@@ -92,13 +94,27 @@ export const NewsletterConfirmationEmail = ({
 					</Text>
 					<Text>{intl.formatMessage({ id: 'ignore' })}</Text>
 					<Text>
-						{intl.formatMessage({ id: 'support' })} {}
+						{intl.formatMessage({ id: 'support' })} <br />
 						<Link
-							href={`mailto:info@opensensemap.org?Subject=Info-Mails%20Best%C3%A4tigung%20f%C3%BCr%20${encodeURIComponent(
-								user.email,
-							)}`}
+							style={{
+								color: '#2754C5',
+								fontSize: '14px',
+								textDecoration: 'underline',
+							}}
+							href={'https://community.opensensemap.org/'}
 						>
-							info@opensensemap.org
+							openSenseMap Forum
+						</Link>{' '}
+						/{' '}
+						<Link
+							style={{
+								color: '#2754C5',
+								fontSize: '14px',
+								textDecoration: 'underline',
+							}}
+							href={'https://github.com/opensensemap/opensensemap'}
+						>
+							GitHub
 						</Link>
 					</Text>
 					<Text>{intl.formatMessage({ id: 'salutation' })}</Text>
