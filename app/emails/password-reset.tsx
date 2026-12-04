@@ -22,7 +22,8 @@ const messages = {
 		valid: 'This link is valid for 12 hours.',
 		ignore: "If you didn't request this, please ignore this email.",
 		warn: "Your password won't change until you access the link above and create a new one.",
-		support: 'If you have any questions, feel free to write us an email to:',
+		support:
+			'If you are experiencing any issues regarding password reset, feel free to write us an email to:',
 		salutation: 'Best wishes your openSenseMap Team',
 	},
 	de: {
@@ -37,7 +38,8 @@ const messages = {
 		ignore:
 			'Falls du kein neues Passwort angefordert hast, ignoriere diese E-Mail.',
 		warn: 'Dein Passwort wird sich nicht änden bevor du auf den Link geklickt hast und dort ein neues vergeben hast.',
-		support: 'Wenn Du Fragen hast schreib uns eine Mail an:',
+		support:
+			'Falls du Probleme beim Zurücksetzen deines Passworts hast, kannst du uns gerne eine E-Mail schreiben an:',
 		salutation: 'Viele Grüße, dein openSenseMap Team',
 	},
 }
