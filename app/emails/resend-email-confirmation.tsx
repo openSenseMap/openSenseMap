@@ -19,7 +19,8 @@ const messages = {
 			"Your email address on isn't confirmed yet. You can do this by clicking the link below.",
 		link: 'Confirm email address',
 		hint: 'If you are unable to click the link, you can also open this address with your web browser:',
-		support: 'If you have any questions, feel free to write us an email to:',
+		support:
+			'If you are experiencing any issues regarding verification, feel free to write us an email to:',
 		salutation: 'Best wishes your openSenseMap Team',
 	},
 	de: {
@@ -30,7 +31,8 @@ const messages = {
 			'Du hast bisher deine E-Mail Adresse noch nicht bestätigt. Dies kannst du tun, indem du auf den Link unten klickst.',
 		link: 'E-Mail bestätigen',
 		hint: 'Wenn sich der Link nicht anklicken lässt, kannst du auch diese Adresse kopieren und mit deinem Browser öffnen:',
-		support: 'Wenn Du Fragen hast schreib uns eine Mail an:',
+		support:
+			'Falls du Probleme bei der Bestätigung hast, kannst du uns gerne eine E-Mail schreiben an:',
 		salutation: 'Viele Grüße, dein openSenseMap Team',
 	},
 }

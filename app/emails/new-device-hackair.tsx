@@ -21,7 +21,8 @@ const messages = {
 		thanks: 'Thank you very much for contributing!',
 		deviceId: 'Your device ID is:',
 		opensensemapHint: 'You can view your device at this location:',
-		support: 'If you have any questions, feel free to write us an email to:',
+		support:
+			'If you have any questions, feel free to reach out via the forum or on GitHub.',
 		salutation: 'The openSenseMap team wishes you a lot of fun',
 	},
 	de: {
@@ -35,7 +36,8 @@ const messages = {
 		deviceId: 'Deine Gerät-ID lautet:',
 		opensensemapHint:
 			'Du findest deine Station auf der openSenseMap unter dieser Adresse:',
-		support: 'Wenn Du Fragen hast schreib uns eine Mail an:',
+		support:
+			'Wenn Du Fragen hast, kontaktiere uns über das Forum oder per GitHub.',
 		salutation: 'Viel Spaß wünscht dein openSenseMap Team',
 	},
 }
@@ -104,11 +106,27 @@ export const NewDeviceHackairEmail = ({
 						target="_blank"
 					>{`${baseUrl}/explore/${device._id}`}</Link>
 					<Text>
-						{intl.formatMessage({ id: 'support' })} {}
+						{intl.formatMessage({ id: 'support' })} <br />
 						<Link
-							href={`mailto:info@opensensemap.org?Subject=Hilfe%20bei%20der%20Einrichtung&body=Bitte%20bei%20jeder%20Anfrage%20die%20senseBox-ID%20(${device._id})%20mit%20angeben.%20Danke!`}
+							style={{
+								color: '#2754C5',
+								fontSize: '14px',
+								textDecoration: 'underline',
+							}}
+							href={'https://community.opensensemap.org/'}
 						>
-							info@opensensemap.org
+							openSenseMap Forum
+						</Link>{' '}
+						/{' '}
+						<Link
+							style={{
+								color: '#2754C5',
+								fontSize: '14px',
+								textDecoration: 'underline',
+							}}
+							href={'https://github.com/opensensemap/opensensemap'}
+						>
+							GitHub
 						</Link>
 					</Text>
 					<Text>{intl.formatMessage({ id: 'salutation' })}</Text>
