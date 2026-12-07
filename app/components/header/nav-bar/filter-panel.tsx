@@ -199,7 +199,7 @@ export default function FilterPanel() {
 	const data = useRouteLoaderData<typeof exploreLoader>('routes/explore')
 
 	const availableTags = data?.availableTags ?? []
-	const availablePhenomena = data?.phenomena ?? []
+	//const availablePhenomena = data?.phenomena ?? []
 
 	const currentFilters = useMemo(
 		() => getFiltersFromSearchParams(searchParams),
@@ -272,13 +272,13 @@ export default function FilterPanel() {
 					}}
 				/>
 
-				<FilterPhenomena
+				{/* <FilterPhenomena
 					phenomena={draftFilters.phenomena}
 					availablePhenomena={availablePhenomena}
 					onPhenomenaChange={(phenomena) => {
 						updateDraftFilters('phenomena', phenomena)
-					}}
-				/>
+					}} 
+				/>*/}
 				<FilterTime
 					time={draftFilters.time}
 					onTimeChange={(time) => {
