@@ -467,15 +467,14 @@ export async function loader({ url }: Route.LoaderArgs) {
 	const needsSensors =
 		Boolean(urlFilterParams.get('phenomenon')) || Boolean(measurementTimeRange)
 
-	const [devices, availableTags, measurementCount, phenomena] =
-		await Promise.all([
-			needsSensors
-				? getDevicesWithSensors({ measurementTimeRange })
-				: getDevices('geojson'),
-			getTags(),
-			getApproximateRowCount('measurement'),
-			getPhenomena(),
-		])
+	const [devices, availableTags, measurementCount] = await Promise.all([
+		needsSensors
+			? getDevicesWithSensors({ measurementTimeRange })
+			: getDevices('geojson'),
+		getTags(),
+		getApproximateRowCount('measurement'),
+		//getPhenomena(),
+	])
 	const filteredDeviceCount = getFilteredDevices(
 		devices,
 		urlFilterParams,
@@ -486,7 +485,6 @@ export async function loader({ url }: Route.LoaderArgs) {
 	return {
 		devices,
 		availableTags,
-		phenomena,
 		measurementCount,
 		filteredDeviceCount,
 	}
