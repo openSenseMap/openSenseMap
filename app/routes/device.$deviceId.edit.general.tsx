@@ -775,22 +775,6 @@ export default function EditDeviceGeneral({
 		setTags((currentTags) => currentTags.filter((tag) => tag !== tagToRemove))
 	}
 
-	function MarkdownPreview({ value }: { value?: string | null }) {
-		if (!value?.trim()) {
-			return (
-				<div className="rounded border border-dashed border-gray-200 p-4 text-sm text-gray-500">
-					{t('no_preview_yet')}
-				</div>
-			)
-		}
-
-		return (
-			<div className="rounded border border-gray-200 p-4">
-				<MarkdownContent>{value}</MarkdownContent>
-			</div>
-		)
-	}
-
 	const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0]
 
@@ -901,6 +885,7 @@ export default function EditDeviceGeneral({
 
 	const hasNameError = name.trim().length === 0
 	const hasDescriptionError = description.length > 5000
+	const hasMarkdownPreview = Boolean(description.trim())
 	const hasClientErrors = hasNameError || hasDescriptionError
 
 	return (
@@ -989,23 +974,20 @@ export default function EditDeviceGeneral({
 						</div>
 
 						{/* Description */}
-						<div className="mt-3">
+						<div className="mt-3 grid gap-x-4 lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-[auto_auto_auto]">
 							<label
 								htmlFor="description"
-								className="txt-base block font-bold tracking-normal"
+								className="txt-base mb-1 block font-bold tracking-normal"
 							>
 								{t('description')}
 							</label>
-
-							<div className="mt-1 grid gap-4 lg:grid-cols-2">
-								<div>
-									<textarea
-										id="description"
-										name="description"
-										maxLength={5000}
-										value={description}
-										onChange={(e) => setDescription(e.target.value)}
-										placeholder={`## My station
+							<textarea
+								id="description"
+								name="description"
+								maxLength={5000}
+								value={description}
+								onChange={(e) => setDescription(e.target.value)}
+								placeholder={`## My station
 
 Installed on the school roof.
 
@@ -1014,27 +996,37 @@ Installed on the school roof.
 - Updated regularly
 
 [Project website](https://example.com)`}
-										className={
-											'min-h-55 w-full rounded border border-gray-200 px-2 py-1.5 font-mono text-base' +
-											(hasDescriptionError
-												? ' border-[#FF0000] shadow-[#FF0000] focus:border-[#FF0000] focus:shadow-sm focus:shadow-[#FF0000]'
-												: '')
-										}
-									/>
-									<p className="text-sm text-gray-500">
-										{description.length} / 5000
-									</p>
-									<p className="mt-1 text-sm text-gray-500">
-										{t('markdown_supported')}
-									</p>
-								</div>
-
-								<div>
-									<p className="mb-2 block font-bold tracking-normal">
-										{t('preview')}
-									</p>
-									<MarkdownPreview value={description} />
-								</div>
+								className={
+									'min-h-55 w-full self-stretch rounded border border-gray-200 px-2 py-1.5 font-mono text-base' +
+									(hasDescriptionError
+										? ' border-[#FF0000] shadow-[#FF0000] focus:border-[#FF0000] focus:shadow-sm focus:shadow-[#FF0000]'
+										: '')
+								}
+							/>
+							<div className="mt-1">
+								<p className="text-sm text-gray-500">
+									{description.length} / 5000
+								</p>
+								<p className="mt-1 text-sm text-gray-500">
+									{t('markdown_supported')}
+								</p>
+							</div>
+							<p className="mt-4 mb-1 block font-bold tracking-normal lg:mt-0">
+								{t('preview')}
+							</p>
+							<div
+								className={
+									'rounded border border-gray-200 p-4 lg:overflow-auto lg:[contain:size]' +
+									(hasMarkdownPreview
+										? ''
+										: ' border-dashed text-sm text-gray-500')
+								}
+							>
+								{hasMarkdownPreview ? (
+									<MarkdownContent>{description}</MarkdownContent>
+								) : (
+									t('no_preview_yet')
+								)}
 							</div>
 						</div>
 
