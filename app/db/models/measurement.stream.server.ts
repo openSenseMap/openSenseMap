@@ -1,4 +1,5 @@
 import { pg } from '~/db.server'
+import { MAX_BULK_EXPORT_ROWS } from '~/lib/bulk-export.server'
 
 /**
  * Stream measurements in batches from Postgres
@@ -39,17 +40,19 @@ export async function* streamMeasurements(
 	  )`
 	}
 
+	// Count only up to the budget plus one before sending any rows. Sort the
+	// bounded result so an oversized request can stop at the first extra row.
+	values.push(MAX_BULK_EXPORT_ROWS + 1)
 	const sqlQuery = `
-	  SELECT 
-		m.sensor_id,
-		m.time,
-		m.value,
-		l.location,
-		m.location_id
-	  FROM measurement m
-	  LEFT JOIN location l ON m.location_id = l.id
-	  WHERE ${conditions}
-	  ORDER BY m.time ASC
+	  SELECT bounded.*, (count(*) OVER ())::integer AS export_row_count
+	  FROM (
+		SELECT m.sensor_id, m.time, m.value, l.location, m.location_id
+		FROM measurement m
+		LEFT JOIN location l ON m.location_id = l.id
+		WHERE ${conditions}
+		LIMIT $${values.length}::integer
+	  ) AS bounded
+	  ORDER BY bounded.time ASC
 	`
 
 	const cursor = pg.unsafe(sqlQuery, values).cursor(batchSize)

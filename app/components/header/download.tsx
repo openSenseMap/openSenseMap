@@ -455,7 +455,7 @@ export default function Download({
 							<AlertTriangle className="h-8 w-8 shrink-0 animate-pulse text-red-500" />
 
 							<p className="min-w-0 text-sm wrap-break-word">
-								{t('error')}{' '}
+								{t(errorMessage, { defaultValue: errorMessage })}{' '}
 								{actionData && 'link' in actionData && actionData.link ? (
 									<>
 										<a

@@ -4,6 +4,8 @@
 	"downloadDescription": "Choose your preferred format and select which fields to include in the download.",
 	"devices": "Devices",
 	"error": "Too many devices selected. If you are looking for bulk data, please consider visiting our archive.",
+	"exportBusy": "Another download is in progress. Please try again shortly.",
+	"exportRowLimit": "Too many measurements. Choose a shorter date range, fewer devices, or a coarser aggregation.",
 	"selected": "selected",
 	"format": "Format",
 	"toast": "✔️ Download has started! Please Wait...",

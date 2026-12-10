@@ -11,6 +11,7 @@ import {
 import { drizzleClient } from '~/db.server'
 
 export const MAX_CHART_MEASUREMENTS_PER_SENSOR = 3600
+export const DEFAULT_RAW_MEASUREMENT_LIMIT = 3600
 
 export function getChartMeasurement(
 	sensorId: string,
@@ -191,6 +192,6 @@ export function getMeasurement(
 				},
 			},
 		},
-		limit: rowLimit ?? 3600, // 60 measurements per hour * 24 hours * 2.5 days
+		limit: rowLimit ?? DEFAULT_RAW_MEASUREMENT_LIMIT,
 	})
 }

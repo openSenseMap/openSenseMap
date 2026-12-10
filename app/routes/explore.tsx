@@ -26,9 +26,16 @@ import {
 	getDevicesWithSensors,
 	getDeviceWithoutSensors,
 } from '~/db/models/device.server'
-import { getMeasurement } from '~/db/models/measurement.query.server'
+import {
+	DEFAULT_RAW_MEASUREMENT_LIMIT,
+	getMeasurement,
+} from '~/db/models/measurement.query.server'
 import { getSensors } from '~/db/models/sensor.server'
 import { type Device } from '~/db/schema'
+import {
+	MAX_BULK_EXPORT_ROWS,
+	tryAcquireBulkExport,
+} from '~/lib/bulk-export.server'
 import { getCSV, getJSON, getTXT } from '~/lib/file-exports'
 import {
 	getValidMapViewport,
@@ -294,11 +301,23 @@ function getDownloadFilterParams(formData: FormData) {
 }
 
 export async function action({ request }: { request: Request }) {
-	const deviceLimit = 50
-	const sensorIds: Array<string> = []
-	const measurements: Array<object> = []
-
 	const formdata = await request.formData()
+	const release = tryAcquireBulkExport()
+	if (!release) {
+		return Response.json({ error: 'exportBusy' }, { status: 503 })
+	}
+
+	try {
+		return await downloadMeasurements(formdata)
+	} finally {
+		release()
+	}
+}
+
+async function downloadMeasurements(formdata: FormData) {
+	const deviceLimit = 50
+	const measurements: Array<object> = []
+	let remainingRows = MAX_BULK_EXPORT_ROWS
 
 	const deviceIds = parseCsv(formdata.get('devices'))
 	const format = String(formdata.get('format') ?? 'csv')
@@ -356,14 +375,20 @@ export async function action({ request }: { request: Request }) {
 				: sensors
 
 		for (const sensor of filteredSensors) {
-			sensorIds.push(sensor.id)
-
+			const limit = remainingRows + 1
 			const measurement = await getMeasurement(
 				sensor.id,
 				aggregate,
 				measurementTimeRange?.from,
 				measurementTimeRange?.to,
+				aggregate === 'raw' && !measurementTimeRange
+					? Math.min(limit, DEFAULT_RAW_MEASUREMENT_LIMIT)
+					: limit,
 			)
+			remainingRows -= measurement.length
+			if (remainingRows < 0) {
+				return Response.json({ error: 'exportRowLimit' }, { status: 422 })
+			}
 
 			measurement.map((m: any) => {
 				m.title = sensor.title

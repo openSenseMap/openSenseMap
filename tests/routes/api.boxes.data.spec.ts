@@ -299,6 +299,7 @@ describe('openSenseMap API: /boxes/data', () => {
 
 		const res = await boxesDataLoader({ request: req } as Route.LoaderArgs)
 		const cd = res.headers.get('content-disposition')
+		await res.body?.cancel()
 
 		expect(cd).toMatch(/opensensemap_org-download-Temperatur/)
 	})
@@ -312,8 +313,29 @@ describe('openSenseMap API: /boxes/data', () => {
 		const res = await boxesDataLoader({ request: req } as Route.LoaderArgs)
 
 		const cd = res.headers.get('content-disposition')
+		await res.body?.cancel()
 
 		expect(cd).toBeNull()
+	})
+
+	it('rejects concurrent exports and admits another after cancellation', async () => {
+		const request = new Request(
+			`${BASE_URL}/api/boxes/data?boxid=${deviceId}&phenomenon=Temperatur`,
+		)
+		const args = { request } as Route.LoaderArgs
+		const first = await boxesDataLoader(args)
+		try {
+			expect(first.status).toBe(200)
+			const second = await boxesDataLoader(args)
+			expect(second.status).toBe(503)
+			expect(second.headers.get('retry-after')).toBe('5')
+		} finally {
+			await first.body?.cancel()
+		}
+
+		const next = await boxesDataLoader(args)
+		await next.body?.cancel()
+		expect(next.status).toBe(200)
 	})
 
 	// ---------------------------

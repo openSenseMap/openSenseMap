@@ -2,6 +2,10 @@ import { type Route } from './+types/api.boxes.data'
 import { streamMeasurements } from '~/db/models/measurement.stream.server'
 import { findMatchingSensors } from '~/db/models/sensor.server'
 import { parseBoxesDataQuery } from '~/lib/api-schemas/boxes-data-query-schema'
+import {
+	MAX_BULK_EXPORT_ROWS,
+	tryAcquireBulkExport,
+} from '~/lib/bulk-export.server'
 import { escapeCSVValue } from '~/lib/csv'
 import { StandardResponse } from '~/lib/responses'
 import { logServerError } from '~/lib/sentry.server'
@@ -17,7 +21,9 @@ import {
 	UnprocessableContentErrorSchema,
 	badRequestResponse,
 	internalServerErrorResponse,
+	jsonErrorResponse,
 	notFoundResponse,
+	standardErrorResponseSchema,
 	unprocessableContentResponse,
 } from '~/lib/openapi/errors'
 
@@ -109,6 +115,14 @@ const DevicesDataCsvResponseSchema = z.string().meta({
 		'createdAt,value,boxId,boxName,sensorId,phenomenon,unit\n2026-05-13T12:00:00.000Z,21.5,5bdbe70f55d0ad001a04edc9,my Device,60a13611a877b3001b8ffd59,Temperatur,°C\n',
 })
 
+const exportRowLimitMessage = `An export can contain at most ${MAX_BULK_EXPORT_ROWS} measurements. Choose a shorter date range or fewer devices.`
+const exportBusyMessage =
+	'Another export is in progress. Please try again shortly.'
+const exportBusyResponse = jsonErrorResponse(
+	exportBusyMessage,
+	standardErrorResponseSchema('Service Unavailable'),
+)
+
 export const openapi: ZodOpenApiPathItemObject = {
 	get: {
 		tags: ['Measurements'],
@@ -156,13 +170,14 @@ export const openapi: ZodOpenApiPathItemObject = {
 
 			422: unprocessableContentResponse(
 				UnprocessableContentErrorSchema,
-				'Unprocessable content. This can happen for invalid bounding box parameters.',
+				`Invalid bounding box or export row limit exceeded. ${exportRowLimitMessage}`,
 			),
 
 			500: internalServerErrorResponse(
 				InternalServerErrorSchema,
 				'Internal server error.',
 			),
+			503: exportBusyResponse,
 		},
 	},
 
@@ -222,13 +237,14 @@ export const openapi: ZodOpenApiPathItemObject = {
 
 			422: unprocessableContentResponse(
 				UnprocessableContentErrorSchema,
-				'Unprocessable content. This can happen for invalid bounding box parameters.',
+				`Invalid bounding box or export row limit exceeded. ${exportRowLimitMessage}`,
 			),
 
 			500: internalServerErrorResponse(
 				InternalServerErrorSchema,
 				'Internal server error.',
 			),
+			503: exportBusyResponse,
 		},
 	},
 }
@@ -246,8 +262,20 @@ function createDownloadFilename(
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
+	let cleanup: (() => void | Promise<void>) | undefined
 	try {
 		const params = await parseBoxesDataQuery(request)
+		const release = tryAcquireBulkExport()
+		if (!release) {
+			const response = StandardResponse.errorResponse(
+				'Service Unavailable',
+				exportBusyMessage,
+				503,
+			)
+			response.headers.set('Retry-After', '5')
+			return response
+		}
+		cleanup = release
 
 		const { sensorsMap, sensorIds } = await findMatchingSensors(params)
 
@@ -273,74 +301,91 @@ export async function loader({ request }: Route.LoaderArgs) {
 		}
 
 		const delimiterChar = params.delimiter === 'semicolon' ? ';' : ','
+		const encoder = new TextEncoder()
+		let isFirst = true
+		const batches = streamMeasurements(
+			sensorIds,
+			params.fromDate,
+			params.toDate,
+			params.bbox,
+		)
+		const closeExport = async () => {
+			try {
+				await batches.return(undefined)
+			} finally {
+				release()
+			}
+		}
+		cleanup = closeExport
+
+		let batch = await batches.next()
+		if (
+			!batch.done &&
+			batch.value[0]?.export_row_count > MAX_BULK_EXPORT_ROWS
+		) {
+			return StandardResponse.unprocessableContent(exportRowLimitMessage)
+		}
 
 		const stream = new ReadableStream({
-			async start(controller) {
+			start(controller) {
+				const header =
+					params.format === 'csv'
+						? params.columns.join(delimiterChar) + '\n'
+						: '['
+				controller.enqueue(encoder.encode(header))
+			},
+			async pull(controller) {
 				try {
-					const encoder = new TextEncoder()
-					let isFirst = true
-
-					// Write CSV header or JSON opening bracket
-					if (params.format === 'csv') {
-						const header = params.columns.join(delimiterChar) + '\n'
-						controller.enqueue(encoder.encode(header))
-					} else {
-						controller.enqueue(encoder.encode('['))
+					if (batch.done) {
+						if (params.format === 'json')
+							controller.enqueue(encoder.encode(']'))
+						controller.close()
+						release()
+						return
 					}
 
-					for await (const batch of streamMeasurements(
-						sensorIds,
-						params.fromDate,
-						params.toDate,
-						params.bbox,
-					)) {
-						for (const measurement of batch) {
-							const transformed = transformMeasurement(
-								{
-									sensorId: measurement.sensor_id,
-									createdAt: measurement.time
-										? new Date(measurement.time)
-										: null,
-									value: measurement.value,
-									locationId: measurement.location_id ?? null,
-								},
-								sensorsMap,
-								{},
-								params.columns,
-							)
+					const lines: string[] = []
+					for (const measurement of batch.value) {
+						const transformed = transformMeasurement(
+							{
+								sensorId: measurement.sensor_id,
+								createdAt: measurement.time ? new Date(measurement.time) : null,
+								value: measurement.value,
+								locationId: measurement.location_id ?? null,
+							},
+							sensorsMap,
+							{},
+							params.columns,
+						)
 
-							let line: string
-							if (params.format === 'csv') {
-								line =
-									params.columns
-										.map((col: string) =>
-											escapeCSVValue(
-												(transformed as Record<string, any>)[col],
-												delimiterChar,
-											),
-										)
-										.join(delimiterChar) + '\n'
+						let line: string
+						if (params.format === 'csv') {
+							line =
+								params.columns
+									.map((col: string) =>
+										escapeCSVValue(
+											(transformed as Record<string, any>)[col],
+											delimiterChar,
+										),
+									)
+									.join(delimiterChar) + '\n'
+						} else {
+							// Format as JSON
+							if (!isFirst) {
+								line = ',' + JSON.stringify(transformed)
 							} else {
-								// Format as JSON
-								if (!isFirst) {
-									line = ',' + JSON.stringify(transformed)
-								} else {
-									line = JSON.stringify(transformed)
-									isFirst = false
-								}
+								line = JSON.stringify(transformed)
+								isFirst = false
 							}
-
-							controller.enqueue(encoder.encode(line))
 						}
+
+						lines.push(line)
 					}
 
-					// Close JSON array
-					if (params.format === 'json') {
-						controller.enqueue(encoder.encode(']'))
-					}
-
-					controller.close()
+					controller.enqueue(encoder.encode(lines.join('')))
+					batch = await batches.next()
 				} catch (error) {
+					await closeExport()
 					logServerError('Measurement export stream failed', error, {
 						'app.operation': 'measurement.export_stream',
 						'export.format': params.format,
@@ -350,9 +395,12 @@ export async function loader({ request }: Route.LoaderArgs) {
 					controller.error(error)
 				}
 			},
+			cancel: closeExport,
 		})
 
-		return new Response(stream, { headers })
+		const response = new Response(stream, { headers })
+		cleanup = undefined
+		return response
 	} catch (err) {
 		if (err instanceof Response) {
 			if (err.status === 404) {
@@ -364,6 +412,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 			'app.operation': 'measurement.export_setup',
 		})
 		return StandardResponse.internalServerError()
+	} finally {
+		await cleanup?.()
 	}
 }
 

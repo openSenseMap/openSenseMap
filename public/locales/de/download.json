@@ -4,6 +4,8 @@
 	"downloadDescription": "Wählen Sie Ihr bevorzugtes Format und die Felder, die im Download enthalten sein sollen.",
 	"devices": "Geräte",
 	"error": "Zu viele Geräte ausgewählt. Wenn Sie auf der Suche nach Massendaten sind, sollten Sie unser Archiv besuchen.",
+	"exportBusy": "Ein anderer Download läuft bereits. Bitte versuchen Sie es gleich erneut.",
+	"exportRowLimit": "Zu viele Messwerte. Wählen Sie einen kürzeren Zeitraum, weniger Geräte oder eine gröbere Aggregation.",
 	"selected": "ausgewählt",
 	"format": "Format",
 	"toast": "✔️ Der Download hat begonnen. Bitte warten...",
