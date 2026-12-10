@@ -37,8 +37,8 @@ export function getMeasurement(
 	endDate?: Date,
 	rowLimit?: number,
 ) {
-	// If both start date and end date are provided, filter measurements within the specified time range.
-	if (startDate && endDate) {
+	// Apply whichever date bounds the caller provides.
+	if (startDate || endDate) {
 		// Check the aggregation level for measurements and fetch accordingly.
 		if (aggregation === '10m') {
 			const query = drizzleClient
@@ -47,8 +47,8 @@ export function getMeasurement(
 				.where(
 					and(
 						eq(measurements10minView.sensorId, sensorId),
-						gte(measurements10minView.time, startDate),
-						lte(measurements10minView.time, endDate),
+						startDate ? gte(measurements10minView.time, startDate) : undefined,
+						endDate ? lte(measurements10minView.time, endDate) : undefined,
 					),
 				)
 				.orderBy(desc(measurements10minView.time))
@@ -60,8 +60,8 @@ export function getMeasurement(
 				.where(
 					and(
 						eq(measurements1hourView.sensorId, sensorId),
-						gte(measurements1hourView.time, startDate),
-						lte(measurements1hourView.time, endDate),
+						startDate ? gte(measurements1hourView.time, startDate) : undefined,
+						endDate ? lte(measurements1hourView.time, endDate) : undefined,
 					),
 				)
 				.orderBy(desc(measurements1hourView.time))
@@ -73,8 +73,8 @@ export function getMeasurement(
 				.where(
 					and(
 						eq(measurements1dayView.sensorId, sensorId),
-						gte(measurements1dayView.time, startDate),
-						lte(measurements1dayView.time, endDate),
+						startDate ? gte(measurements1dayView.time, startDate) : undefined,
+						endDate ? lte(measurements1dayView.time, endDate) : undefined,
 					),
 				)
 				.orderBy(desc(measurements1dayView.time))
@@ -86,8 +86,8 @@ export function getMeasurement(
 				.where(
 					and(
 						eq(measurements1monthView.sensorId, sensorId),
-						gte(measurements1monthView.time, startDate),
-						lte(measurements1monthView.time, endDate),
+						startDate ? gte(measurements1monthView.time, startDate) : undefined,
+						endDate ? lte(measurements1monthView.time, endDate) : undefined,
 					),
 				)
 				.orderBy(desc(measurements1monthView.time))
@@ -99,8 +99,8 @@ export function getMeasurement(
 				.where(
 					and(
 						eq(measurements1yearView.sensorId, sensorId),
-						gte(measurements1yearView.time, startDate),
-						lte(measurements1yearView.time, endDate),
+						startDate ? gte(measurements1yearView.time, startDate) : undefined,
+						endDate ? lte(measurements1yearView.time, endDate) : undefined,
 					),
 				)
 				.orderBy(desc(measurements1yearView.time))
@@ -111,8 +111,8 @@ export function getMeasurement(
 			where: (measurement, { eq, gte, lte }) =>
 				and(
 					eq(measurement.sensorId, sensorId),
-					gte(measurement.time, startDate),
-					lte(measurement.time, endDate),
+					startDate ? gte(measurement.time, startDate) : undefined,
+					endDate ? lte(measurement.time, endDate) : undefined,
 				),
 			orderBy: [desc(measurement.time)],
 			limit: rowLimit,
