@@ -546,6 +546,9 @@ export default function PreferencesSettingsPage({
 		[newsletterAutosave],
 	)
 
+	const showNewsletterConfirmationPending =
+		newsletterRequested && newsletterOptInPending
+
 	return (
 		<Card className="border-border bg-card text-card-foreground">
 			<UnsavedChangesBlocker
@@ -560,7 +563,47 @@ export default function PreferencesSettingsPage({
 			</CardHeader>
 
 			<CardContent className="divide-border divide-y">
-				<div className="flex flex-col items-stretch gap-3 py-4 first:pt-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+				<div className="flex flex-col items-start justify-between gap-3 pb-4 sm:flex-row sm:gap-4">
+					<div className="flex min-w-0 items-start gap-2">
+						<Checkbox
+							id="newsletterOptIn"
+							name="newsletterOptIn"
+							value="on"
+							className="mt-0.5"
+							checked={newsletterRequested}
+							aria-describedby={
+								showNewsletterConfirmationPending
+									? 'newsletter-confirmation-pending'
+									: undefined
+							}
+							onCheckedChange={(checked) =>
+								handleNewsletterChange(checked === true)
+							}
+							disabled={newsletterAutosave.isSaving}
+						/>
+						<div>
+							<Label htmlFor="newsletterOptIn" className="text-sm leading-5">
+								{t('receive_newsletter_messages')}
+							</Label>
+							{showNewsletterConfirmationPending && (
+								<div
+									id="newsletter-confirmation-pending"
+									className="text-muted-foreground text-sm"
+								>
+									{t('newsletter_confirmation_pending')}
+								</div>
+							)}
+						</div>
+					</div>
+
+					<AutosaveStatusText
+						status={newsletterAutosave.status}
+						namespace="settings"
+						className="min-h-5 shrink-0 text-sm"
+					/>
+				</div>
+
+				<div className="flex flex-col items-stretch gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
 					<div>
 						<div className="text-foreground font-medium">{t('language')}</div>
 					</div>
@@ -650,35 +693,6 @@ export default function PreferencesSettingsPage({
 							{t('clear_home_location')}
 						</Button>
 					</div>
-				</div>
-
-				<div className="flex flex-col items-start justify-between gap-3 py-4 last:pb-0 sm:flex-row sm:items-center sm:gap-4">
-					<div className="flex w-full min-w-0 items-start gap-2 sm:w-auto">
-						<Checkbox
-							id="newsletterOptIn"
-							name="newsletterOptIn"
-							value="on"
-							checked={newsletterRequested}
-							onCheckedChange={(checked) =>
-								handleNewsletterChange(checked === true)
-							}
-							disabled={newsletterAutosave.isSaving}
-						/>
-						<Label htmlFor="newsletterOptIn" className="text-sm leading-5">
-							{t('receive_newsletter_messages')}
-							{newsletterRequested && newsletterOptInPending && (
-								<span className="text-muted-foreground ml-2">
-									{t('newsletter_confirmation_pending')}
-								</span>
-							)}
-						</Label>
-					</div>
-
-					<AutosaveStatusText
-						status={newsletterAutosave.status}
-						namespace="settings"
-						className="min-h-5 shrink-0 text-sm"
-					/>
 				</div>
 			</CardContent>
 		</Card>
