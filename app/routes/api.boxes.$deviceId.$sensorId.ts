@@ -52,12 +52,7 @@ const PostSensorMeasurementRequestSchema = z
 		value: z
 			.union([
 				z.number(),
-				z
-					.string()
-					.trim()
-					.regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/)
-					.transform(Number)
-					.pipe(z.number()),
+				z.string().trim().min(1).transform(Number).pipe(z.number()),
 			])
 			.meta({
 				description: 'Measured value as a number or numeric string.',
