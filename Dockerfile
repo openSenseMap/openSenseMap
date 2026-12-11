@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 FROM ghcr.io/voidzero-dev/vite-plus:latest AS build
 
 WORKDIR /myapp
@@ -51,6 +49,5 @@ COPY --from=build /myapp/package.json /myapp/package.json
 COPY --from=build /myapp/public /myapp/public
 COPY ./entrypoint.sh /myapp/entrypoint.sh
 
-ADD . .
 RUN chmod +x ./entrypoint.sh
 ENTRYPOINT ["./entrypoint.sh"]
