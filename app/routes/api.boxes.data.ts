@@ -1,5 +1,8 @@
 import { type Route } from './+types/api.boxes.data'
-import { streamMeasurements } from '~/db/models/measurement.stream.server'
+import {
+	streamMeasurements,
+	type MeasurementBounds,
+} from '~/db/models/measurement.stream.server'
 import { findMatchingSensors } from '~/db/models/sensor.server'
 import { parseBoxesDataQuery } from '~/lib/api-schemas/boxes-data-query-schema'
 import { escapeCSVValue } from '~/lib/csv'
@@ -255,6 +258,22 @@ export async function loader({ request }: Route.LoaderArgs) {
 			return StandardResponse.notFound('No matching sensors found')
 		}
 
+		let bounds: MeasurementBounds | undefined
+		if (params.bbox) {
+			const [lng1, lat1, lng2, lat2] = params.bbox
+			const west = Math.min(lng1, lng2)
+			const east = Math.max(lng1, lng2)
+			const south = Math.min(lat1, lat2)
+			const north = Math.max(lat1, lat2)
+			bounds = {
+				coordinates: [west, south, east, north],
+				stationSensorIds: sensorIds.filter((sensorId) => {
+					const { lat, lon } = sensorsMap[sensorId]
+					return lon > west && lon < east && lat > south && lat < north
+				}),
+			}
+		}
+
 		const headers = new Headers()
 		headers.set(
 			'Content-Type',
@@ -292,9 +311,14 @@ export async function loader({ request }: Route.LoaderArgs) {
 						sensorIds,
 						params.fromDate,
 						params.toDate,
-						params.bbox,
+						bounds,
 					)) {
 						for (const measurement of batch) {
+							const { location_id: locationId, lon, lat } = measurement
+							const locationsMap =
+								locationId != null && lat != null && lon != null
+									? { [locationId]: { lat, lon } }
+									: {}
 							const transformed = transformMeasurement(
 								{
 									sensorId: measurement.sensor_id,
@@ -302,10 +326,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 										? new Date(measurement.time)
 										: null,
 									value: measurement.value,
-									locationId: measurement.location_id ?? null,
+									locationId,
 								},
 								sensorsMap,
-								{},
+								locationsMap,
 								params.columns,
 							)
 

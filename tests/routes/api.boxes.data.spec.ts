@@ -1,14 +1,17 @@
-import { eq } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { generateTestUserCredentials } from 'tests/data/generate_test_user'
 import { describe, it, expect, beforeAll } from 'vite-plus/test'
 import { type Route } from '../../.react-router/types/app/routes/+types/api.boxes.data'
 import { BASE_URL } from '../../vitest.setup'
 import { createDevice, deleteDevice } from '~/db/models/device.server'
 import { deleteUserByEmail } from '~/db/models/user.server'
-import { device, measurement, sensor } from '~/db/schema'
+import { device, location, measurement, sensor } from '~/db/schema'
 import { drizzleClient } from '~/db.server'
 import { createToken } from '~/lib/jwt'
-import { loader as boxesDataLoader } from '~/routes/api.boxes.data'
+import {
+	action as boxesDataAction,
+	loader as boxesDataLoader,
+} from '~/routes/api.boxes.data'
 import { registerUser } from '~/services/user-service.server'
 
 const BOXES_DATA_TEST_USER = generateTestUserCredentials()
@@ -31,6 +34,8 @@ describe('openSenseMap API: /boxes/data', () => {
 	let deviceId = ''
 	let outdoorDeviceId = ''
 	let sensorId = ''
+	let outdoorSensorId = ''
+	let latestMeasurementTime: number
 
 	const expectedMeasurementsCount = 10
 
@@ -64,6 +69,7 @@ describe('openSenseMap API: /boxes/data', () => {
 				...TEST_BOX,
 				name: 'Download Box Outdoor',
 				exposure: 'outdoor',
+				longitude: 8.5,
 			},
 			user.id,
 		)
@@ -79,6 +85,7 @@ describe('openSenseMap API: /boxes/data', () => {
 				status: 'active',
 			})
 			.returning()
+		outdoorSensorId = outdoorSensor.id
 
 		const outdoorMeasurements = []
 		for (let i = 0; i < 5; i++) {
@@ -105,12 +112,12 @@ describe('openSenseMap API: /boxes/data', () => {
 		sensorId = createdSensor.id
 
 		// Create test measurements
-		const now = new Date()
+		latestMeasurementTime = Date.now()
 		const measurements = []
 		for (let i = 0; i < expectedMeasurementsCount; i++) {
 			measurements.push({
 				sensorId: sensorId,
-				time: new Date(now.getTime() - i * 60000), // 1 minute apart
+				time: new Date(latestMeasurementTime - i * 60000), // 1 minute apart
 				value: 20 + Math.random() * 10, // 20-30°C
 			})
 		}
@@ -139,8 +146,8 @@ describe('openSenseMap API: /boxes/data', () => {
 		expect(lines.length).toBeGreaterThan(1) // At least header + 1 data row
 	})
 
-	it('GET /boxes/data CSV with format=csv', async () => {
-		const url = `${BASE_URL}/api/boxes/data?boxid=${deviceId}&phenomenon=Temperatur&format=csv`
+	it('GET /boxes/data CSV preserves both box ID column spellings', async () => {
+		const url = `${BASE_URL}/api/boxes/data?boxid=${deviceId}&phenomenon=Temperatur&format=csv&columns=boxid,boxId`
 		const req = new Request(url, {
 			headers: { Authorization: `Bearer ${jwt}` },
 		})
@@ -149,16 +156,27 @@ describe('openSenseMap API: /boxes/data', () => {
 		const text = await res.text()
 
 		expect(res.status).toBe(200)
-		expect(text).not.toBe('')
 		expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8')
+		const [header, ...rows] = text.trim().split('\n')
+		expect(header).toBe('boxid,boxId')
+		expect(rows).toEqual(
+			Array(expectedMeasurementsCount).fill(`${deviceId},${deviceId}`),
+		)
 	})
 
 	// ---------------------------
 	// JSON
 	// ---------------------------
-	it('GET /boxes/data JSON', async () => {
-		const url = `${BASE_URL}/api/boxes/data?boxid=${deviceId}&phenomenon=Temperatur&format=json&columns=sensorId,value,lat,lon`
-		const req = new Request(url, {
+	it('GET /boxes/data JSON honors documented date bounds and both box ID columns', async () => {
+		const params = new URLSearchParams({
+			boxid: deviceId,
+			phenomenon: 'Temperatur',
+			format: 'json',
+			columns: 'sensorId,value,lat,lon,boxid,boxId,createdAt',
+			'from-date': new Date(latestMeasurementTime - 150_000).toISOString(),
+			'to-date': new Date(latestMeasurementTime - 30_000).toISOString(),
+		})
+		const req = new Request(`${BASE_URL}/api/boxes/data?${params}`, {
 			headers: { Authorization: `Bearer ${jwt}` },
 		})
 
@@ -170,15 +188,44 @@ describe('openSenseMap API: /boxes/data', () => {
 		)
 
 		const body = await res.json()
-		expect(Array.isArray(body)).toBe(true)
-		expect(body.length).toBeGreaterThan(0)
+		expect(body.map((row: { createdAt: string }) => row.createdAt)).toEqual([
+			new Date(latestMeasurementTime - 120_000).toISOString(),
+			new Date(latestMeasurementTime - 60_000).toISOString(),
+		])
 
 		for (const m of body) {
-			expect(m.sensorId).toBeDefined()
-			expect(m.value).toBeDefined()
-			expect(m.lat).toBeDefined()
-			expect(m.lon).toBeDefined()
+			expect(m).toMatchObject({
+				sensorId,
+				value: expect.any(Number),
+				lat: TEST_BOX.latitude,
+				lon: TEST_BOX.longitude,
+				boxid: deviceId,
+				boxId: deviceId,
+			})
 		}
+	})
+
+	it('POST /boxes/data accepts JSON date aliases and gives camelCase precedence', async () => {
+		const req = new Request(`${BASE_URL}/api/boxes/data`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				boxid: [deviceId],
+				phenomenon: 'Temperatur',
+				format: 'json',
+				columns: ['createdAt'],
+				'from-date': new Date(latestMeasurementTime - 150_000).toISOString(),
+				fromDate: new Date(latestMeasurementTime - 90_000).toISOString(),
+				'to-date': new Date(latestMeasurementTime - 30_000).toISOString(),
+			}),
+		})
+
+		const res = await boxesDataAction({ request: req } as Route.ActionArgs)
+
+		expect(res.status).toBe(200)
+		await expect(res.json()).resolves.toEqual([
+			{ createdAt: new Date(latestMeasurementTime - 60_000).toISOString() },
+		])
 	})
 
 	// ---------------------------
@@ -353,6 +400,62 @@ describe('openSenseMap API: /boxes/data', () => {
 
 		const lines = bodyText.split('\n')
 		expect(lines.length).toBeGreaterThan(1)
+	})
+
+	it('filters by reading location with the box position as fallback', async () => {
+		const insidePoint = { x: 7.4321, y: 51.4321 }
+		const outsidePoint = { x: 8.4321, y: 51.4321 }
+		const [inside, outside] = await drizzleClient
+			.insert(location)
+			.values([
+				{
+					location: sql`ST_SetSRID(ST_MakePoint(${insidePoint.x}, ${insidePoint.y}), 4326)`,
+				},
+				{
+					location: sql`ST_SetSRID(ST_MakePoint(${outsidePoint.x}, ${outsidePoint.y}), 4326)`,
+				},
+			])
+			.returning({ id: location.id })
+		const locationIds = [inside.id, outside.id]
+
+		try {
+			const time = new Date(latestMeasurementTime - 30_000)
+			await drizzleClient.insert(measurement).values([
+				{ sensorId, locationId: outside.id, time, value: 17 },
+				{ sensorId: outdoorSensorId, locationId: inside.id, time, value: 18 },
+			])
+
+			const params = new URLSearchParams({
+				boxid: [deviceId, outdoorDeviceId].join(','),
+				bbox: '7,51,8,52',
+				phenomenon: 'Temperatur',
+				format: 'json',
+				columns: 'sensorId,lat,lon',
+			})
+			const req = new Request(`${BASE_URL}/api/boxes/data?${params}`)
+			const res = await boxesDataLoader({ request: req } as Route.LoaderArgs)
+
+			expect(res.status).toBe(200)
+			const rows: { sensorId: string; lat: number; lon: number }[] =
+				await res.json()
+			expect(rows.filter((row) => row.sensorId === sensorId)).toEqual(
+				Array(expectedMeasurementsCount).fill({
+					sensorId,
+					lat: TEST_BOX.latitude,
+					lon: TEST_BOX.longitude,
+				}),
+			)
+			expect(rows.filter((row) => row.sensorId === outdoorSensorId)).toEqual([
+				{ sensorId: outdoorSensorId, lat: insidePoint.y, lon: insidePoint.x },
+			])
+		} finally {
+			await drizzleClient
+				.delete(measurement)
+				.where(inArray(measurement.locationId, locationIds))
+			await drizzleClient
+				.delete(location)
+				.where(inArray(location.id, locationIds))
+		}
 	})
 
 	it('GET /boxes/data invalid bbox (too few values)', async () => {

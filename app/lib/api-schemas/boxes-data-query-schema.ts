@@ -9,6 +9,7 @@ export type BoxesDataColumn =
 	| 'lon'
 	| 'height'
 	| 'boxid'
+	| 'boxId'
 	| 'boxName'
 	| 'exposure'
 	| 'sensorId'
@@ -142,7 +143,7 @@ export async function parseBoxesDataQuery(
 	request: Request,
 ): Promise<BoxesDataQueryParams> {
 	const url = new URL(request.url)
-	let params: Record<string, any>
+	let params: Record<string, unknown>
 	if (request.method !== 'GET') {
 		const contentType = request.headers.get('content-type') || ''
 		if (contentType.includes('application/json')) {
@@ -158,7 +159,15 @@ export async function parseBoxesDataQuery(
 		params = Object.fromEntries(url.searchParams)
 	}
 
-	const parseResult = BoxesDataQuerySchemaBase.safeParse(params)
+	const parseResult = BoxesDataQuerySchemaBase.safeParse(
+		params && typeof params === 'object' && !Array.isArray(params)
+			? {
+					fromDate: params['from-date'],
+					toDate: params['to-date'],
+					...params,
+				}
+			: params,
+	)
 
 	if (!parseResult.success) {
 		const firstError = parseResult.error.issues[0]
