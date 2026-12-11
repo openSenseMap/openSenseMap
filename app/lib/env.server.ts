@@ -16,7 +16,7 @@ const schema = z.object({
 		.optional(),
 	SESSION_SECRET: z.string(),
 	EXPLORE_HOME_CACHE_TTL_SECONDS: exploreHomeCacheTtlSecondsSchema,
-	NOMINATIM_SEARCH_API: z.string(),
+	NOMINATIM_SEARCH_API_URL: z.string(),
 	GPXZ_API_URL: z.string().url().optional(),
 	GPXZ_API_KEY: z.string().min(1).optional(),
 	OSEM_API_URL: z.string().url(),
@@ -78,7 +78,7 @@ export function getEnv({
 
 	return {
 		EXPLORE_HOME_CACHE_TTL_SECONDS: Number(exploreHomeCacheTtlSeconds ?? 300),
-		NOMINATIM_SEARCH_API: process.env.NOMINATIM_SEARCH_API,
+		NOMINATIM_SEARCH_API_URL: process.env.NOMINATIM_SEARCH_API_URL,
 		DIRECTUS_URL: process.env.DIRECTUS_URL,
 		COMMUNITY_URL: process.env.DISCOURSE_URL,
 		SENTRY_DSN: process.env.SENTRY_DSN,
