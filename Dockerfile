@@ -47,6 +47,8 @@ COPY --from=build /myapp/build /myapp/build
 COPY --from=build /myapp/build/scripts /myapp/build/scripts
 COPY --from=build /myapp/package.json /myapp/package.json
 COPY --from=build /myapp/public /myapp/public
+COPY app/db/drizzle /myapp/app/db/drizzle
+COPY instrument.server.mjs sentry-privacy.mjs /myapp/
 COPY ./entrypoint.sh /myapp/entrypoint.sh
 
 RUN chmod +x ./entrypoint.sh
