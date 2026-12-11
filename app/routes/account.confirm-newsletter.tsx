@@ -68,12 +68,12 @@ export default function ConfirmNewsletterRoute({
 				<CardContent />
 				<CardFooter className="flex flex-col gap-2">
 					<Link
-						to={isLoggedIn ? '/settings/preferences' : '/explore'}
+						to={isLoggedIn ? '/settings/account#contact-by-email' : '/explore'}
 						prefetch="intent"
 						className="w-full"
 					>
 						<Button className="w-full">
-							{isLoggedIn ? t('back_to_preferences') : t('go_to_explore')}
+							{isLoggedIn ? t('back_to_account') : t('go_to_explore')}
 						</Button>
 					</Link>
 					{!isLoggedIn && (

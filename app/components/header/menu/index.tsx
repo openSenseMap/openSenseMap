@@ -107,7 +107,7 @@ export default function Menu() {
 								)}
 
 								{matches[1]?.pathname !== '/settings' && (
-									<Link to="/settings/profile" prefetch="intent">
+									<Link to="/settings/account" prefetch="intent">
 										<DropdownMenuItem className="cursor-pointer">
 											<Settings className="mr-2 h-5 w-5" />
 											{t('settings_label')}

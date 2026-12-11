@@ -33,15 +33,6 @@ export function getAutosaveNavigationState({
 	return 'pending'
 }
 
-export function combineAutosaveNavigationStates(
-	...states: AutosaveNavigationState[]
-): AutosaveNavigationState {
-	if (states.includes('blocked')) return 'blocked'
-	if (states.includes('pending')) return 'pending'
-
-	return 'idle'
-}
-
 function getAutosaveStatus({
 	isSaving,
 	hasError,
