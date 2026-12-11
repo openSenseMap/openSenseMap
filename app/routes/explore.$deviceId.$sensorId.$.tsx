@@ -1,4 +1,3 @@
-import { addDays } from 'date-fns'
 import { redirect } from 'react-router'
 import { type Route } from './+types/explore.$deviceId.$sensorId.$'
 import Graph from '~/components/device-detail/graph'
@@ -50,7 +49,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 		sensorId,
 		aggregation,
 		startDate ? new Date(startDate) : undefined,
-		endDate ? addDays(new Date(endDate), 1) : undefined,
+		endDate ? new Date(endDate) : undefined,
 	)
 	let sensor2: SensorWithColor | null = null
 	let sensor2Data: Awaited<ReturnType<typeof getChartMeasurement>> | null = null
@@ -61,7 +60,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 			sensorId2,
 			aggregation,
 			startDate ? new Date(startDate) : undefined,
-			endDate ? addDays(new Date(endDate), 1) : undefined,
+			endDate ? new Date(endDate) : undefined,
 		)
 	}
 
