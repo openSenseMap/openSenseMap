@@ -48,6 +48,10 @@ function fromDateTimeLocalValue(value: string) {
 
 	const [datePart, timePart] = value.split('T')
 	const [year, month, day] = datePart.split('-').map(Number)
+
+	// The numeric Date constructor maps years 0–99 to 1900–1999.
+	if (year < 100) return new Date(value)
+
 	const [hours, minutes] = timePart.split(':').map(Number)
 
 	return new Date(year, month - 1, day, hours, minutes)
