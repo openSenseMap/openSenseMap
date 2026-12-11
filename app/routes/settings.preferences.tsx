@@ -7,13 +7,11 @@ import { LanguageSelect } from '~/components/language-select'
 import { ThemeSelect } from '~/components/theme-select'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
-import { Checkbox } from '~/components/ui/checkbox'
 import { Input, numberInputWithoutSteppers } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { useToast } from '~/components/ui/use-toast'
 import {
 	AUTOSAVE_DELAY_MS,
-	combineAutosaveNavigationStates,
 	useAutosaveFetcher,
 } from '~/hooks/use-autosave-fetcher'
 import {
@@ -21,36 +19,16 @@ import {
 	updateProfile,
 } from '~/db/models/profile.server'
 import { shouldRevalidateExceptRootPreferences } from '~/lib/root-preference-revalidation'
-import { getUserById } from '~/db/models/user.server'
 import {
 	isOptionalMapViewInputValid,
 	MAP_ZOOM_LIMITS,
 	parseOptionalMapViewportInput,
 } from '~/lib/location'
-import {
-	disableNewsletterForUser,
-	hasPendingNewsletterConfirmation,
-	requestNewsletterConfirmation,
-} from '~/services/newsletter-service.server'
 import { requireUserId } from '~/services/session-service.server'
 
 export { shouldRevalidateExceptRootPreferences as shouldRevalidate }
 
 const DEFAULT_HOME_ZOOM = String(MAP_ZOOM_LIMITS.default)
-
-type NewsletterValues = {
-	newsletterRequested: boolean
-}
-
-type NewsletterActionData = {
-	intent: 'autosave-newsletter-preferences'
-	success: boolean
-	newsletterSyncFailed: boolean
-	newsletterConfirmationFailed: boolean
-	newsletterOptIn: boolean
-	newsletterOptInPending: boolean
-	newsletterRequested: boolean
-}
 
 type MapPreferenceAutosaveValues = {
 	homeLatitude: string
@@ -58,7 +36,7 @@ type MapPreferenceAutosaveValues = {
 	homeZoom: string
 }
 
-type MapPreferencesActionData =
+export type PreferencesActionData =
 	| {
 			intent: 'autosave-map-preferences'
 			success: true
@@ -74,28 +52,15 @@ type MapPreferencesActionData =
 			message: string
 	  }
 
-export type PreferencesActionData =
-	| MapPreferencesActionData
-	| NewsletterActionData
-
 export async function loader({ request }: Route.LoaderArgs) {
 	const userId = await requireUserId(request)
-	const [profile, user] = await Promise.all([
-		getSettingsProfileByUserId(userId),
-		getUserById(userId),
-	])
+	const profile = await getSettingsProfileByUserId(userId)
 
-	if (!profile || !user) {
+	if (!profile) {
 		throw new Error('User preferences could not be loaded')
 	}
 
-	const newsletterOptInPending = await hasPendingNewsletterConfirmation(user.id)
-
-	return {
-		profile,
-		newsletterOptIn: user.newsletterOptIn,
-		newsletterOptInPending,
-	}
+	return { profile }
 }
 
 export async function action({
@@ -104,10 +69,6 @@ export async function action({
 	const userId = await requireUserId(request)
 	const formData = await request.formData()
 	const intent = String(formData.get('intent') ?? '')
-
-	if (intent === 'autosave-newsletter-preferences') {
-		return handleNewsletterPreferencesAction(userId, formData)
-	}
 
 	if (intent === 'autosave-map-preferences') {
 		return handleMapPreferencesAction(userId, formData)
@@ -120,82 +81,10 @@ export async function action({
 	}
 }
 
-async function handleNewsletterPreferencesAction(
-	userId: string,
-	formData: FormData,
-): Promise<NewsletterActionData> {
-	const user = await getUserById(userId)
-
-	if (!user) {
-		return {
-			intent: 'autosave-newsletter-preferences',
-			success: false,
-			newsletterSyncFailed: false,
-			newsletterConfirmationFailed: true,
-			newsletterOptIn: false,
-			newsletterOptInPending: false,
-			newsletterRequested: false,
-		}
-	}
-
-	const newsletterRequested = formData.get('newsletterOptIn') === 'on'
-	const newsletterOptInPending = await hasPendingNewsletterConfirmation(user.id)
-	const newsletterAlreadyRequested =
-		user.newsletterOptIn || newsletterOptInPending
-
-	if (newsletterRequested === newsletterAlreadyRequested) {
-		return {
-			intent: 'autosave-newsletter-preferences',
-			success: true,
-			newsletterSyncFailed: false,
-			newsletterConfirmationFailed: false,
-			newsletterOptIn: user.newsletterOptIn,
-			newsletterOptInPending,
-			newsletterRequested,
-		}
-	}
-
-	try {
-		if (newsletterRequested) {
-			await requestNewsletterConfirmation(user)
-			return {
-				intent: 'autosave-newsletter-preferences',
-				success: true,
-				newsletterSyncFailed: false,
-				newsletterConfirmationFailed: false,
-				newsletterOptIn: user.newsletterOptIn,
-				newsletterOptInPending: true,
-				newsletterRequested: true,
-			}
-		}
-
-		const updatedUser = await disableNewsletterForUser(user)
-		return {
-			intent: 'autosave-newsletter-preferences',
-			success: true,
-			newsletterSyncFailed: false,
-			newsletterConfirmationFailed: false,
-			newsletterOptIn: updatedUser.newsletterOptIn,
-			newsletterOptInPending: false,
-			newsletterRequested: false,
-		}
-	} catch {
-		return {
-			intent: 'autosave-newsletter-preferences',
-			success: false,
-			newsletterSyncFailed: !newsletterRequested,
-			newsletterConfirmationFailed: newsletterRequested,
-			newsletterOptIn: user.newsletterOptIn,
-			newsletterOptInPending,
-			newsletterRequested: newsletterAlreadyRequested,
-		}
-	}
-}
-
 async function handleMapPreferencesAction(
 	userId: string,
 	formData: FormData,
-): Promise<MapPreferencesActionData> {
+): Promise<PreferencesActionData> {
 	const profile = await getSettingsProfileByUserId(userId)
 
 	if (!profile) {
@@ -272,11 +161,7 @@ function normalizeMapPreferenceValues(
 export default function PreferencesSettingsPage({
 	loaderData,
 }: Route.ComponentProps) {
-	const {
-		profile,
-		newsletterOptIn: initialNewsletterOptIn,
-		newsletterOptInPending: initialNewsletterOptInPending,
-	} = loaderData
+	const { profile } = loaderData
 	const { toast } = useToast()
 	const { t } = useTranslation('settings')
 
@@ -288,12 +173,6 @@ export default function PreferencesSettingsPage({
 	)
 	const [homeZoom, setHomeZoom] = useState(
 		profile.homeZoom?.toString() ?? DEFAULT_HOME_ZOOM,
-	)
-	const [newsletterRequested, setNewsletterRequested] = useState(
-		initialNewsletterOptIn || initialNewsletterOptInPending,
-	)
-	const [newsletterOptInPending, setNewsletterOptInPending] = useState(
-		initialNewsletterOptInPending,
 	)
 
 	const autosaveValues = normalizeMapPreferenceValues({
@@ -393,55 +272,6 @@ export default function PreferencesSettingsPage({
 		onError: handleMapAutosaveError,
 	})
 
-	const newsletterAutosave = useAutosaveFetcher<
-		NewsletterValues,
-		PreferencesActionData
-	>({
-		values: { newsletterRequested },
-		lastSavedValues: {
-			newsletterRequested:
-				initialNewsletterOptIn || initialNewsletterOptInPending,
-		},
-		enabled: false,
-		getPayload: (values) => ({
-			intent: 'autosave-newsletter-preferences',
-			newsletterOptIn: values.newsletterRequested ? 'on' : 'false',
-		}),
-		isSuccess: (data) =>
-			data.intent === 'autosave-newsletter-preferences' &&
-			data.success &&
-			!data.newsletterSyncFailed &&
-			!data.newsletterConfirmationFailed,
-		getSavedValues: (data, submittedValues) => ({
-			newsletterRequested:
-				data.intent === 'autosave-newsletter-preferences'
-					? data.newsletterRequested
-					: submittedValues.newsletterRequested,
-		}),
-		onSuccess: (data) => {
-			if (data.intent !== 'autosave-newsletter-preferences') return
-
-			setNewsletterOptInPending(data.newsletterOptInPending)
-			toast({
-				title: data.newsletterRequested
-					? t('newsletter_confirmation_email_sent')
-					: t('newsletter_disabled'),
-			})
-		},
-		onError: (data) => {
-			if (data.intent !== 'autosave-newsletter-preferences') return
-
-			setNewsletterRequested(data.newsletterRequested)
-			setNewsletterOptInPending(data.newsletterOptInPending)
-			toast({
-				title: data.newsletterConfirmationFailed
-					? t('newsletter_confirmation_failed')
-					: t('newsletter_sync_failed'),
-				variant: 'destructive',
-			})
-		},
-	})
-
 	useEffect(() => {
 		const nextValues = {
 			homeLatitude: profile.homeLatitude?.toString() ?? '',
@@ -458,20 +288,6 @@ export default function PreferencesSettingsPage({
 		profile.homeLongitude,
 		profile.homeZoom,
 		mapAutosave.resetLastSaved,
-	])
-
-	useEffect(() => {
-		const nextNewsletterRequested =
-			initialNewsletterOptIn || initialNewsletterOptInPending
-		setNewsletterRequested(nextNewsletterRequested)
-		setNewsletterOptInPending(initialNewsletterOptInPending)
-		newsletterAutosave.resetLastSaved({
-			newsletterRequested: nextNewsletterRequested,
-		})
-	}, [
-		initialNewsletterOptIn,
-		initialNewsletterOptInPending,
-		newsletterAutosave.resetLastSaved,
 	])
 
 	const submitMapAutosave = useCallback(
@@ -537,73 +353,16 @@ export default function PreferencesSettingsPage({
 		await mapAutosave.submit(nextValues)
 	}, [mapAutosave])
 
-	const handleNewsletterChange = useCallback(
-		async (checked: boolean) => {
-			const nextValues = { newsletterRequested: checked }
-			setNewsletterRequested(checked)
-			await newsletterAutosave.submit(nextValues)
-		},
-		[newsletterAutosave],
-	)
-
-	const showNewsletterConfirmationPending =
-		newsletterRequested && newsletterOptInPending
-
 	return (
 		<Card className="border-border bg-card text-card-foreground">
-			<UnsavedChangesBlocker
-				autosaveState={combineAutosaveNavigationStates(
-					mapAutosave.navigationState,
-					newsletterAutosave.navigationState,
-				)}
-			/>
+			<UnsavedChangesBlocker autosaveState={mapAutosave.navigationState} />
 			<CardHeader>
 				<CardTitle>{t('preferences')}</CardTitle>
 				<AutosaveStatusText status={mapAutosave.status} namespace="settings" />
 			</CardHeader>
 
 			<CardContent className="divide-border divide-y">
-				<div className="flex flex-col items-start justify-between gap-3 pb-4 sm:flex-row sm:gap-4">
-					<div className="flex min-w-0 items-start gap-2">
-						<Checkbox
-							id="newsletterOptIn"
-							name="newsletterOptIn"
-							value="on"
-							className="mt-0.5"
-							checked={newsletterRequested}
-							aria-describedby={
-								showNewsletterConfirmationPending
-									? 'newsletter-confirmation-pending'
-									: undefined
-							}
-							onCheckedChange={(checked) =>
-								handleNewsletterChange(checked === true)
-							}
-							disabled={newsletterAutosave.isSaving}
-						/>
-						<div>
-							<Label htmlFor="newsletterOptIn" className="text-sm leading-5">
-								{t('receive_newsletter_messages')}
-							</Label>
-							{showNewsletterConfirmationPending && (
-								<div
-									id="newsletter-confirmation-pending"
-									className="text-muted-foreground text-sm"
-								>
-									{t('newsletter_confirmation_pending')}
-								</div>
-							)}
-						</div>
-					</div>
-
-					<AutosaveStatusText
-						status={newsletterAutosave.status}
-						namespace="settings"
-						className="min-h-5 shrink-0 text-sm"
-					/>
-				</div>
-
-				<div className="flex flex-col items-stretch gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+				<div className="flex flex-col items-stretch gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
 					<div>
 						<div className="text-foreground font-medium">{t('language')}</div>
 					</div>

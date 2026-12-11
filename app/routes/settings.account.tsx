@@ -12,6 +12,8 @@ import {
 } from 'react-router'
 import invariant from 'tiny-invariant'
 import { type Route } from './+types/settings.account'
+import { AutosaveStatusText } from '~/components/autosave-status.text'
+import { UnsavedChangesBlocker } from '~/components/unsaved-changes-blocker'
 import { Callout } from '~/components/ui/alert'
 import { Button } from '~/components/ui/button'
 import {
@@ -22,6 +24,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from '~/components/ui/card'
+import { Checkbox } from '~/components/ui/checkbox'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { PasswordInput } from '~/components/ui/password-input'
@@ -34,6 +37,13 @@ import {
 	getUserByAnyEmail,
 	updateUserPassword,
 } from '~/db/models/user.server'
+import { type User } from '~/db/schema'
+import { useAutosaveFetcher } from '~/hooks/use-autosave-fetcher'
+import {
+	disableNewsletterForUser,
+	hasPendingNewsletterConfirmation,
+	requestNewsletterConfirmation,
+} from '~/services/newsletter-service.server'
 import { getUserId } from '~/services/session-service.server'
 import { resendEmailConfirmation } from '~/services/user-service.server'
 import { validatePassLength, validatePassType } from '~/utils'
@@ -46,6 +56,19 @@ import {
 	DialogTitle,
 } from '~/components/ui/dialog'
 
+type NewsletterValues = {
+	newsletterRequested: boolean
+}
+
+type NewsletterActionData = {
+	intent: 'autosave-newsletter-preferences'
+	success: boolean
+	newsletterSyncFailed: boolean
+	newsletterConfirmationFailed: boolean
+	newsletterOptInPending: boolean
+	newsletterRequested: boolean
+}
+
 export async function loader({ request }: Route.LoaderArgs) {
 	const userId = await getUserId(request)
 	if (!userId) return redirect('/')
@@ -53,7 +76,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 	const user = await getUserById(userId)
 	if (!user) return redirect('/')
 
-	return user
+	return {
+		...user,
+		newsletterOptInPending: await hasPendingNewsletterConfirmation(user.id),
+	}
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -65,6 +91,10 @@ export async function action({ request }: Route.ActionArgs) {
 
 	const user = await getUserById(userId)
 	if (!user) return redirect('/')
+
+	if (intent === 'autosave-newsletter-preferences') {
+		return handleNewsletterPreferencesAction(user, formData)
+	}
 
 	if (intent === 'update-password') {
 		const currPass = String(formData.get('currentPassword') ?? '')
@@ -252,6 +282,60 @@ export async function action({ request }: Route.ActionArgs) {
 	)
 }
 
+async function handleNewsletterPreferencesAction(
+	user: User,
+	formData: FormData,
+): Promise<NewsletterActionData> {
+	const newsletterRequested = formData.get('newsletterOptIn') === 'on'
+	const newsletterOptInPending = await hasPendingNewsletterConfirmation(user.id)
+	const newsletterAlreadyRequested =
+		user.newsletterOptIn || newsletterOptInPending
+
+	if (newsletterRequested === newsletterAlreadyRequested) {
+		return {
+			intent: 'autosave-newsletter-preferences',
+			success: true,
+			newsletterSyncFailed: false,
+			newsletterConfirmationFailed: false,
+			newsletterOptInPending,
+			newsletterRequested,
+		}
+	}
+
+	try {
+		if (newsletterRequested) {
+			await requestNewsletterConfirmation(user)
+			return {
+				intent: 'autosave-newsletter-preferences',
+				success: true,
+				newsletterSyncFailed: false,
+				newsletterConfirmationFailed: false,
+				newsletterOptInPending: true,
+				newsletterRequested: true,
+			}
+		}
+
+		await disableNewsletterForUser(user)
+		return {
+			intent: 'autosave-newsletter-preferences',
+			success: true,
+			newsletterSyncFailed: false,
+			newsletterConfirmationFailed: false,
+			newsletterOptInPending: false,
+			newsletterRequested: false,
+		}
+	} catch {
+		return {
+			intent: 'autosave-newsletter-preferences',
+			success: false,
+			newsletterSyncFailed: !newsletterRequested,
+			newsletterConfirmationFailed: newsletterRequested,
+			newsletterOptInPending,
+			newsletterRequested: newsletterAlreadyRequested,
+		}
+	}
+}
+
 export default function EditUserProfilePage({
 	loaderData: userData,
 	actionData,
@@ -329,9 +413,9 @@ export default function EditUserProfilePage({
 	const confirmPassRef = useRef<HTMLInputElement>(null)
 
 	useEffect(() => {
-		setName(userData?.name ?? '')
+		setName(userData.name)
 		setEmail(emailShown)
-	}, [userData, emailShown])
+	}, [userData.name, emailShown])
 
 	useEffect(() => {
 		if (!actionData || actionData.intent !== 'update-profile') return
@@ -495,6 +579,11 @@ export default function EditUserProfilePage({
 								</p>
 							) : null}
 						</div>
+
+						<ContactOptIn
+							initialNewsletterOptIn={userData.newsletterOptIn}
+							initialNewsletterOptInPending={userData.newsletterOptInPending}
+						/>
 
 						<div className="flex flex-col items-stretch gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between dark:border-white">
 							<div className="min-w-0 space-y-1">
@@ -663,5 +752,136 @@ export default function EditUserProfilePage({
 				</DialogContent>
 			</Dialog>
 		</>
+	)
+}
+
+function ContactOptIn({
+	initialNewsletterOptIn,
+	initialNewsletterOptInPending,
+}: {
+	initialNewsletterOptIn: boolean
+	initialNewsletterOptInPending: boolean
+}) {
+	const { toast } = useToast()
+	const { t } = useTranslation('settings')
+	const [newsletterRequested, setNewsletterRequested] = useState(
+		initialNewsletterOptIn || initialNewsletterOptInPending,
+	)
+	const [newsletterOptInPending, setNewsletterOptInPending] = useState(
+		initialNewsletterOptInPending,
+	)
+
+	const newsletterAutosave = useAutosaveFetcher<
+		NewsletterValues,
+		NewsletterActionData
+	>({
+		values: { newsletterRequested },
+		lastSavedValues: {
+			newsletterRequested:
+				initialNewsletterOptIn || initialNewsletterOptInPending,
+		},
+		enabled: false,
+		getPayload: (values) => ({
+			intent: 'autosave-newsletter-preferences',
+			newsletterOptIn: values.newsletterRequested ? 'on' : 'false',
+		}),
+		isSuccess: (data) =>
+			data.intent === 'autosave-newsletter-preferences' &&
+			data.success &&
+			!data.newsletterSyncFailed &&
+			!data.newsletterConfirmationFailed,
+		getSavedValues: (data) => ({
+			newsletterRequested: data.newsletterRequested,
+		}),
+		onSuccess: (data) => {
+			setNewsletterOptInPending(data.newsletterOptInPending)
+			toast({
+				title: data.newsletterRequested
+					? t('newsletter_confirmation_email_sent')
+					: t('newsletter_disabled'),
+			})
+		},
+		onError: (data) => {
+			setNewsletterRequested(data.newsletterRequested)
+			setNewsletterOptInPending(data.newsletterOptInPending)
+			toast({
+				title: data.newsletterConfirmationFailed
+					? t('newsletter_confirmation_failed')
+					: t('newsletter_sync_failed'),
+				variant: 'destructive',
+			})
+		},
+	})
+
+	const { resetLastSaved } = newsletterAutosave
+
+	useEffect(() => {
+		const nextNewsletterRequested =
+			initialNewsletterOptIn || initialNewsletterOptInPending
+		setNewsletterRequested(nextNewsletterRequested)
+		setNewsletterOptInPending(initialNewsletterOptInPending)
+		resetLastSaved({
+			newsletterRequested: nextNewsletterRequested,
+		})
+	}, [initialNewsletterOptIn, initialNewsletterOptInPending, resetLastSaved])
+
+	async function handleNewsletterChange(checked: boolean) {
+		setNewsletterRequested(checked)
+		await newsletterAutosave.submit({ newsletterRequested: checked })
+	}
+
+	const showNewsletterConfirmationPending =
+		newsletterRequested && newsletterOptInPending
+
+	return (
+		<section
+			id="contact-by-email"
+			aria-labelledby="contact-by-email-title"
+			className="space-y-2 rounded-lg border p-4"
+		>
+			<UnsavedChangesBlocker
+				autosaveState={newsletterAutosave.navigationState}
+			/>
+			<h2 id="contact-by-email-title" className="font-medium">
+				{t('contact_by_email')}
+			</h2>
+			<div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
+				<div className="flex min-w-0 items-start gap-2">
+					<Checkbox
+						id="newsletterOptIn"
+						className="mt-0.5"
+						checked={newsletterRequested}
+						aria-describedby={
+							showNewsletterConfirmationPending
+								? 'newsletter-confirmation-pending'
+								: undefined
+						}
+						onCheckedChange={(checked) =>
+							handleNewsletterChange(checked === true)
+						}
+						disabled={newsletterAutosave.isSaving}
+					/>
+					<div>
+						<Label htmlFor="newsletterOptIn" className="text-sm leading-5">
+							{t('receive_newsletter_messages')}
+						</Label>
+						{showNewsletterConfirmationPending && (
+							<div
+								id="newsletter-confirmation-pending"
+								className="text-muted-foreground text-sm"
+							>
+								{t('newsletter_confirmation_pending')}
+							</div>
+						)}
+					</div>
+				</div>
+
+				<AutosaveStatusText
+					status={newsletterAutosave.status}
+					namespace="settings"
+					className="min-h-5 shrink-0 text-sm"
+				/>
+			</div>
+		</section>
 	)
 }
