@@ -45,7 +45,7 @@ export async function searchNominatimLocations({
 	locale: string
 	signal?: AbortSignal
 }): Promise<LocationSearchResult[]> {
-	const url = new URL(ENV.NOMINATIM_SEARCH_API)
+	const url = new URL(ENV.NOMINATIM_SEARCH_API_URL)
 
 	url.search = new URLSearchParams({
 		q: query,
