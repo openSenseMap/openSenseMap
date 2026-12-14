@@ -5,7 +5,11 @@ import {
 	type FindDevicesOptions,
 } from '~/db/models/device.server'
 import { type User } from '~/db/schema'
-import { transformDeviceToApiFormat } from '~/lib/device-transform'
+import {
+	transformDeviceToApiFormat,
+	transformSensorToApiFormat,
+} from '~/lib/device-transform'
+import { toGeoJsonPosition } from '~/lib/location'
 import { StandardResponse } from '~/lib/responses'
 
 import { type ZodOpenApiPathItemObject } from 'zod-openapi'
@@ -167,25 +171,45 @@ export async function loader({ request }: Route.LoaderArgs) {
 	}
 
 	const params: FindDevicesOptions = parseResult.data
+	const full = params.full && !params.minimal
+	const limit =
+		full && params.bbox && !params.name && !url.searchParams.has('limit')
+			? undefined
+			: params.limit
+	const devices = await findDevices({ ...params, limit })
 
-	const devices = await findDevices(params)
+	const boxes = devices.map((device) => ({
+		...device,
+		height: device.heightAboveSeaLevel,
+		...(full && {
+			_id: device.id,
+			currentLocation: {
+				type: 'Point',
+				coordinates: toGeoJsonPosition(
+					device.longitude,
+					device.latitude,
+					device.heightAboveSeaLevel,
+				),
+				timestamp: device.updatedAt.toISOString(),
+			},
+			sensors: device.sensors.map(transformSensorToApiFormat),
+		}),
+	}))
 
 	if (params.format === 'geojson') {
 		const geojson = {
 			type: 'FeatureCollection',
-			features: devices.map((device) => ({
+			features: boxes.map((box) => ({
 				type: 'Feature',
 				geometry: {
 					type: 'Point',
-					coordinates:
-						device.heightAboveSeaLevel === null
-							? [device.longitude, device.latitude]
-							: [device.longitude, device.latitude, device.heightAboveSeaLevel],
+					coordinates: toGeoJsonPosition(
+						box.longitude,
+						box.latitude,
+						box.height,
+					),
 				},
-				properties: {
-					...device,
-					height: device.heightAboveSeaLevel,
-				},
+				properties: box,
 			})),
 		}
 
@@ -195,17 +219,11 @@ export async function loader({ request }: Route.LoaderArgs) {
 			},
 		})
 	}
-	return Response.json(
-		devices.map((device) => ({
-			...device,
-			height: device.heightAboveSeaLevel,
-		})),
-		{
-			headers: {
-				'Content-Type': 'application/json; charset=utf-8',
-			},
+	return Response.json(boxes, {
+		headers: {
+			'Content-Type': 'application/json; charset=utf-8',
 		},
-	)
+	})
 }
 
 export const action = async ({ request }: Route.ActionArgs) => {
