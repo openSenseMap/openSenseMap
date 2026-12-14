@@ -180,15 +180,10 @@ const loadSketchTemplater = async () => {
 		try {
 			const { default: SketchTemplater } =
 				await import('@sensebox/sketch-templater')
-			const ingressDomain =
-				process.env.INGRESS_DOMAIN || 'ingress.opensensemap.org'
 			const cfg = {
-				// The sketch connects to this hostname on port 443.
-				ingress_domain: new URL(
-					ingressDomain.includes('://')
-						? ingressDomain
-						: `https://${ingressDomain}`,
-				).hostname,
+				// The domain used in the generation of Arduino sketches
+				ingress_domain:
+					process.env.INGRESS_DOMAIN || 'ingress.opensensemap.org',
 			}
 			sketchTemplaterInstance = new SketchTemplater(cfg)
 			sketchTemplaterLoadPromise = null
