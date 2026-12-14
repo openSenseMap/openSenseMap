@@ -71,7 +71,7 @@ describe('openSenseMap API Routes: /boxes', () => {
 	// Single measurement POST /boxes/:boxId/:sensorId
 	// ---------------------------------------------------
 	describe('single measurement POST', () => {
-		it('should accept a single measurement via POST', async () => {
+		it('should accept a single measurement as a numeric string', async () => {
 			const request = new Request(
 				`${BASE_URL}/api/boxes/${deviceId}/${sensorIds[0]}`,
 				{
@@ -80,7 +80,7 @@ describe('openSenseMap API Routes: /boxes', () => {
 						'Content-Type': 'application/json',
 						Authorization: deviceApiKey,
 					},
-					body: JSON.stringify({ value: 312.1 }),
+					body: JSON.stringify({ value: '312.1' }),
 				},
 			)
 

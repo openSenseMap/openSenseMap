@@ -102,25 +102,11 @@ jobs:
       - name: 🐳 Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      # Setup cache
-      - name: ⚡️ Cache Docker layers
-        uses: actions/cache@v6
-        with:
-          path: /tmp/.buildx-cache
-          key: ${{ runner.os }}-buildx-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-buildx-
-
       - name: 📋 Docker meta
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/opensensemap/openSenseMap
-
-      - name: 👓 Read .node-version
-        id: node-version
-        run: |
-          echo "NODE_VERSION=$(cat .node-version)" >> $GITHUB_OUTPUT
 
       - name: 🔑 GitHub Registry Auth
         if: github.event_name == 'push'
@@ -138,23 +124,14 @@ jobs:
           push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
+          sbom: false
           build-args: |
             COMMIT_SHA=${{ github.sha }}
-            NODE_VERSION=${{ steps.node-version.outputs.NODE_VERSION }}
             SENTRY_ORG=${{ vars.SENTRY_ORG }}
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT }}
             ALLOWED_ACTION_ORIGINS=${{ github.event_name == 'pull_request' && 'ci.invalid' || vars.ALLOWED_ACTION_ORIGINS }}
           secrets: |
             SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
-          cache-from: type=local,src=/tmp/.buildx-cache
-          cache-to: type=local,mode=max,dest=/tmp/.buildx-cache-new
-
-      # This ugly bit is necessary if you don't want your cache to grow forever
-      # till it hits GitHub's limit of 5GB.
-      # Temp fix
-      # https://github.com/docker/build-push-action/issues/252
-      # https://github.com/moby/buildkit/issues/1896
-      - name: 🚚 Move cache
-        run: |
-          rm -rf /tmp/.buildx-cache
-          mv /tmp/.buildx-cache-new /tmp/.buildx-cache
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
