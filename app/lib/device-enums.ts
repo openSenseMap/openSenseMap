@@ -28,7 +28,6 @@ const REGISTRATION_DEVICE_MODEL_VALUES = [
 	'custom',
 ] as const
 
-// These historical names are restored on imported devices using their existing sensors.
 export const LEGACY_DEVICE_MODEL_VALUES = [
 	'homeV2EthernetFeinstaub',
 	'homeV2WifiFeinstaub',
