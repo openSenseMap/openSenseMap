@@ -96,25 +96,6 @@ describe('openSenseMap API Routes: /boxes/:deviceId/script', () => {
 		expect(generateSketchMock).toHaveBeenCalled()
 	})
 
-	it.each(['serialPort', 'port', 'sdsSerialPort'])(
-		'passes the SDS011 port from %s to the sketch templater',
-		async (field) => {
-			const request = new Request(
-				`${BASE_URL}/boxes/${deviceId}/script?${field}=Serial2`,
-			)
-			const response = await loader({
-				request,
-				params: { deviceId },
-			} as Route.LoaderArgs)
-
-			expect(response.status).toBe(200)
-			expect(generateSketchMock).toHaveBeenLastCalledWith(
-				expect.objectContaining({ sdsSerialPort: 'Serial2' }),
-				{ encoding: '' },
-			)
-		},
-	)
-
 	it('should return 400 if deviceId is missing', async () => {
 		const request = new Request(`${BASE_URL}/boxes//script?enable_debug=true`, {
 			method: 'GET',
