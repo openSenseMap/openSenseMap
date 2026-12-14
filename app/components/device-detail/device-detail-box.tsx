@@ -17,7 +17,7 @@ import {
 	Mountain,
 	Image as ImageIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { isTablet, isBrowser } from 'react-device-detect'
 import Draggable, { type DraggableData } from 'react-draggable'
 import { useTranslation } from 'react-i18next'
@@ -62,6 +62,8 @@ import { useToast } from '../ui/use-toast'
 import EntryLogs from './entry-logs'
 import { useGlobalCompareMode } from './useGlobalCompareMode'
 import { type SensorWithLatestMeasurement } from '~/db/schema'
+import { useHydrated } from '~/hooks/use-hydrated'
+import { useLiveRefresh } from '~/hooks/use-live-refresh'
 import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard'
 import { getArchiveLink } from '~/lib/archive-link'
 import { type loader } from '~/routes/explore.$deviceId'
@@ -101,18 +103,33 @@ export default function DeviceDetailBox() {
 	const [offsetPositionX, setOffsetPositionX] = useState(0)
 	const [offsetPositionY, setOffsetPositionY] = useState(0)
 	const [compareMode, setCompareMode] = useGlobalCompareMode()
-	const [refreshOn] = useState(false)
-	const [refreshSecond, setRefreshSecond] = useState(59)
-
-	const [sensors, setSensors] = useState<SensorWithLatestMeasurement[]>()
-	useEffect(() => {
-		const sortedSensors = [...(data.sensors as any)].sort(
-			(a, b) =>
-				(a.order ?? Number.MAX_SAFE_INTEGER) -
-					(b.order ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id),
-		)
-		setSensors(sortedSensors)
-	}, [data])
+	const hydrated = useHydrated()
+	const device = data.device
+	const latestSensors = useLiveRefresh(
+		data.sensors,
+		!!device && !device.archivedAt,
+		async (current, signal) => {
+			if (!device) return current
+			const response = await fetch(
+				`/api/boxes/${encodeURIComponent(device.id)}/sensors`,
+				{ signal, cache: 'no-store' },
+			)
+			if (!response.ok) return current
+			const result = await response.json()
+			return result.id === device.id && Array.isArray(result.sensors)
+				? result.sensors
+				: current
+		},
+	)
+	const sensors = useMemo(
+		() =>
+			[...latestSensors].sort(
+				(a, b) =>
+					(a.order ?? Number.MAX_SAFE_INTEGER) -
+						(b.order ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id),
+			),
+		[latestSensors],
+	)
 
 	const [searchParams] = useSearchParams()
 
@@ -179,21 +196,6 @@ export default function DeviceDetailBox() {
 		setOffsetPositionX(data.x)
 		setOffsetPositionY(data.y)
 	}
-
-	useEffect(() => {
-		let interval: any = null
-		if (refreshOn) {
-			if (refreshSecond == 0) {
-				setRefreshSecond(59)
-			}
-			interval = setInterval(() => {
-				setRefreshSecond((refreshSecond) => refreshSecond - 1)
-			}, 1000)
-		} else if (!refreshOn) {
-			clearInterval(interval)
-		}
-		return () => clearInterval(interval)
-	}, [refreshOn, refreshSecond])
 
 	if (!data.device) return null
 
@@ -497,7 +499,7 @@ export default function DeviceDetailBox() {
 													</Alert>
 												)}
 												<div className="grid gap-4 md:grid-cols-2">
-													{sensors &&
+													{hydrated &&
 														sensors.map(
 															(sensor: SensorWithLatestMeasurement) => {
 																const sensorLink = createSensorLink(sensor.id)

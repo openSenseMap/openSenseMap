@@ -6,19 +6,16 @@ import {
 	point,
 } from '@turf/helpers'
 import { type MultiLineString, type Point } from 'geojson'
-import {
-	type CircleLayerSpecification,
-	type LineLayerSpecification,
-} from 'maplibre-gl'
-import { createContext, useContext, useEffect, useMemo } from 'react'
+import { type CircleLayerSpecification } from 'maplibre-gl'
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import { Layer, Popup, Source, useMap } from 'react-map-gl/maplibre'
 import { HIGH_COLOR, LOW_COLOR, createPalette } from './color-palette'
-import { type Sensor } from '~/db/schema'
+import { type SensorWithMeasurementData } from '~/db/schema'
 
 interface CustomGeoJsonProperties {
 	locationId: number
 	value: number
-	createdAt: Date
+	createdAt: Date | null
 	color: string
 }
 
@@ -35,7 +32,7 @@ export default function MobileBoxLayer({
 	minColor = LOW_COLOR,
 	maxColor = HIGH_COLOR,
 }: {
-	sensor: Sensor
+	sensor: SensorWithMeasurementData
 	minColor?: NonNullable<CircleLayerSpecification['paint']>['circle-color']
 
 	maxColor?: NonNullable<CircleLayerSpecification['paint']>['circle-color']
@@ -44,11 +41,7 @@ export default function MobileBoxLayer({
 	const { osem: mapRef } = useMap()
 
 	const sourceData = useMemo<GeoJSON.FeatureCollection | null>(() => {
-		const sensorData = (sensor.data ?? []) as unknown as {
-			value: string
-			location: { x: number; y: number; id: number }
-			createdAt: Date
-		}[]
+		const sensorData = sensor.data.filter((sample) => sample.location != null)
 
 		if (sensorData.length === 0) return null
 
@@ -62,13 +55,15 @@ export default function MobileBoxLayer({
 		)
 
 		const points = sensorData.map((measurement) =>
-			point([measurement.location.x, measurement.location.y], {
+			point([measurement.location!.x, measurement.location!.y], {
 				value: Number(measurement.value),
-				createdAt: new Date(measurement.createdAt),
+				createdAt: measurement.time,
 				color: palette(Number(measurement.value)).hex(),
-				locationId: measurement.location.id,
+				locationId: measurement.location!.id,
 			}),
 		)
+
+		if (points.length === 1) return featureCollection(points)
 
 		const line = lineString(points.map((p) => p.geometry.coordinates))
 		const lines = multiLineString([line.geometry.coordinates])
@@ -89,8 +84,10 @@ export default function MobileBoxLayer({
 		)
 	}, [hoveredPoint, sourceData])
 
+	const fitted = useRef(!sourceData)
 	useEffect(() => {
-		if (!mapRef || !sourceData) return
+		if (!mapRef || !sourceData || fitted.current) return
+		fitted.current = true
 
 		const bounds = bbox(sourceData).slice(0, 4) as [
 			number,

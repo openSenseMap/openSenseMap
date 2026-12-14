@@ -1,7 +1,7 @@
 import { format, type Locale } from 'date-fns'
 import { de, enGB } from 'date-fns/locale'
 import { CalendarIcon } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { type DateRange } from '@daypicker/react'
 import { useLoaderData, useSearchParams } from 'react-router'
 
@@ -21,6 +21,7 @@ import { Separator } from './ui/separator'
 
 import { getDateTimeRanges } from '~/lib/date-ranges'
 import { type loader } from '~/routes/explore.$deviceId.$sensorId.$'
+import { type SensorWithMeasurementData } from '~/db/schema'
 import { useTranslation } from 'react-i18next'
 import { type TFunction } from 'i18next'
 
@@ -55,6 +56,7 @@ function fromDateTimeLocalValue(value: string) {
 
 function getInitialDateRange(
 	loaderData: ReturnType<typeof useLoaderData<typeof loader>>,
+	data: SensorWithMeasurementData['data'],
 ) {
 	if (loaderData.startDate || loaderData.endDate) {
 		return {
@@ -62,8 +64,6 @@ function getInitialDateRange(
 			to: loaderData.endDate ? new Date(loaderData.endDate) : undefined,
 		}
 	}
-
-	const data = loaderData.sensors?.[0]?.data ?? []
 
 	if (data.length === 0) return undefined
 
@@ -79,7 +79,11 @@ function getInitialDateRange(
 	}
 }
 
-export function DateRangeFilter() {
+export function DateRangeFilter({
+	measurements,
+}: {
+	measurements: SensorWithMeasurementData['data']
+}) {
 	const loaderData = useLoaderData<typeof loader>()
 	const [searchParams, setSearchParams] = useSearchParams()
 	const { t, i18n } = useTranslation('graph')
@@ -93,20 +97,25 @@ export function DateRangeFilter() {
 	const [open, setOpen] = useState(false)
 
 	const initialDateRange = useMemo(() => {
-		return getInitialDateRange(loaderData)
-	}, [loaderData])
+		return getInitialDateRange(loaderData, measurements)
+	}, [loaderData, measurements])
 
-	const [date, setDate] = useState<DateRange | undefined>(initialDateRange)
-
-	useEffect(() => {
-		setDate(initialDateRange)
-	}, [initialDateRange])
+	// Take a snapshot when editing so live points cannot overwrite a draft.
+	const [draft, setDraft] = useState<DateRange>()
+	const date = open ? draft : initialDateRange
+	const onOpenChange = useCallback(
+		(next: boolean) => {
+			if (next) setDraft(initialDateRange)
+			setOpen(next)
+		},
+		[initialDateRange],
+	)
 
 	useEffect(() => {
 		const down = (e: KeyboardEvent) => {
 			if (e.key === 'd' && (e.metaKey || e.ctrlKey)) {
 				e.preventDefault()
-				setOpen((open) => !open)
+				onOpenChange(!open)
 			}
 		}
 
@@ -115,17 +124,17 @@ export function DateRangeFilter() {
 		return () => {
 			document.removeEventListener('keydown', down)
 		}
-	}, [])
+	}, [onOpenChange, open])
 
 	function handleFromChange(value: string) {
-		setDate((previousDate) => ({
+		setDraft((previousDate) => ({
 			from: fromDateTimeLocalValue(value),
 			to: previousDate?.to,
 		}))
 	}
 
 	function handleToChange(value: string) {
-		setDate((previousDate) => ({
+		setDraft((previousDate) => ({
 			from: previousDate?.from,
 			to: fromDateTimeLocalValue(value),
 		}))
@@ -151,13 +160,13 @@ export function DateRangeFilter() {
 	}
 
 	function clearDateRange() {
-		setDate(undefined)
+		setDraft(undefined)
 	}
 
 	const isInvalidRange = Boolean(date?.from && date?.to && date.from > date.to)
 
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover open={open} onOpenChange={onOpenChange}>
 			<PopoverTrigger asChild>
 				<Button
 					variant="outline"
@@ -245,7 +254,7 @@ export function DateRangeFilter() {
 											onSelect={() => {
 												const timeRange = dateTimeRange.convert()
 
-												setDate({
+												setDraft({
 													from: timeRange.from,
 													to: timeRange.to,
 												})

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
 	Outlet,
 	useMatches,
+	useSearchParams,
 	type ShouldRevalidateFunctionArgs,
 } from 'react-router'
 import { type Route } from './+types/explore.$deviceId'
@@ -10,7 +11,13 @@ import { HoveredPointContext } from '~/components/map/layers/mobile/mobile-box-l
 import MobileOverviewLayer from '~/components/map/layers/mobile/mobile-overview-layer'
 import { getDevice } from '~/db/models/device.server'
 import { getSensorsWithLastMeasurement } from '~/db/models/sensor.server'
-import { categorizeIntoTrips } from '~/lib/mobile-box-helper'
+import { useLiveRefresh } from '~/hooks/use-live-refresh'
+import {
+	MAX_TRACK_LOCATIONS,
+	fetchMobileTrack,
+	isLiveView,
+	recentLocations,
+} from '~/lib/mobile-box-helper'
 import { getDeviceImageUrl } from '~/lib/s3.server'
 import { shouldRevalidateExceptRootPreferences } from '~/lib/root-preference-revalidation'
 
@@ -32,31 +39,20 @@ export async function loader({ params }: Route.LoaderArgs) {
 		throw new Response('Device not found', { status: 502 })
 	}
 
-	const [device, sensorsWithLastestMeasurement] = await Promise.all([
-		getDevice({ id: params.deviceId, locationLimit: 1000 }),
+	const [device, sensors] = await Promise.all([
+		getDevice({ id: params.deviceId, locationLimit: MAX_TRACK_LOCATIONS }),
 		getSensorsWithLastMeasurement(params.deviceId),
 	])
 
-	// get only locations from the last 5 trips
-	if (device?.exposure === 'mobile' && device?.locations) {
-		// Convert each location's time to ISO string format (explicitly cast time to string)
-		const formattedLocations = device.locations.map((location) => ({
-			time: String(location.time), // Force it to be a string
-			geometry: location.geometry,
-		}))
-
-		// Now you can safely pass the formattedLocations to categorizeIntoTrips
-		const filteredLocations = categorizeIntoTrips(formattedLocations, 60) // 60 seconds as time threshold
-
-		// Keep the latest five trips from the bounded location history.
-		const firstRecentTripTime = filteredLocations.at(-5)?.points[0]?.time
-		if (firstRecentTripTime) {
-			const cutoff = new Date(firstRecentTripTime).getTime()
-			device.locations = device.locations.filter(
-				(location) => new Date(location.time).getTime() >= cutoff,
-			)
-		}
-	}
+	const locations =
+		device?.exposure === 'mobile'
+			? recentLocations(
+					device.locations.map(({ time, geometry }) => ({
+						time: new Date(time).toISOString(),
+						geometry,
+					})),
+				)
+			: []
 
 	let deviceImageUrl: string | null = null
 
@@ -70,9 +66,9 @@ export async function loader({ params }: Route.LoaderArgs) {
 
 	// Combine the device data with the selected sensors and return the result as JSON + add env variable
 	const data = {
-		device,
+		device: device && { ...device, locations },
 		deviceImageUrl,
-		sensors: sensorsWithLastestMeasurement,
+		sensors,
 		OSEM_API_URL: process.env.OSEM_API_URL,
 	}
 
@@ -82,9 +78,26 @@ export async function loader({ params }: Route.LoaderArgs) {
 // Defining the component that will render the page
 export default function DeviceId({ loaderData: data }: Route.ComponentProps) {
 	const matches = useMatches()
-	const isSensorView = matches[matches.length - 1].params.sensorId
-		? true
-		: false
+	const [searchParams] = useSearchParams()
+	const mobile = data.device?.exposure === 'mobile'
+	const showTrack = mobile && !matches.at(-1)?.params.sensorId
+	const liveMobile =
+		mobile && !data.device?.archivedAt && isLiveView(searchParams)
+	const locations = useLiveRefresh(
+		data.device?.locations,
+		showTrack && liveMobile,
+		async (current, signal) => {
+			if (!data.device || !current) return current
+			const updates = await fetchMobileTrack(
+				data.device.id,
+				signal,
+				current[0]?.time,
+			)
+			return updates.length
+				? recentLocations([...updates, ...current])
+				: current
+		},
+	)
 	const [hoveredPoint, setHoveredPoint] = useState<number | null>(null)
 
 	if (!data?.device && !data.sensors) {
@@ -94,20 +107,11 @@ export default function DeviceId({ loaderData: data }: Route.ComponentProps) {
 	return (
 		<>
 			<HoveredPointContext.Provider value={{ hoveredPoint, setHoveredPoint }}>
-				{/* If the box is mobile, iterate over selected sensors and show trajectory */}
-				{data.device?.exposure === 'mobile' &&
-					!isSensorView &&
-					Array.isArray(data.device?.locations) &&
-					data.device.locations.length > 0 && (
-						<MobileOverviewLayer
-							locations={data.device.locations.map((location) => ({
-								time: String(location.time),
-								geometry: location.geometry,
-							}))}
-						/>
-					)}
+				{showTrack && locations && (
+					<MobileOverviewLayer key={data.device?.id} locations={locations} />
+				)}
 				<DeviceDetailBox />
-				<Outlet />
+				<Outlet context={liveMobile} />
 			</HoveredPointContext.Provider>
 		</>
 	)

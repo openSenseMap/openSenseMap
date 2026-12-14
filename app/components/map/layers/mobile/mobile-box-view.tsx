@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { calculateColorRange } from './color-palette'
 import MobileBoxLayer from './mobile-box-layer'
 import { Button } from '~/components/ui/button'
-import { type Sensor } from '~/db/schema'
+import { type SensorWithMeasurementData } from '~/db/schema'
 
-interface SensorWithColor extends Sensor {
+interface SensorWithColor extends SensorWithMeasurementData {
 	color: string // Add the color property
 }
 
@@ -14,25 +14,17 @@ export default function MobileBoxView({
 }: {
 	sensors: SensorWithColor[]
 }) {
-	const [sensors, setSensors] = useState<SensorWithColor[]>(initialSensors)
-
-	useEffect(() => {
-		setSensors(initialSensors)
-	}, [initialSensors])
-
-	// Toggle the order of sensors
-	const switchSensors = () => {
-		setSensors((prevSensors) => [...prevSensors].reverse())
-	}
+	const [reversed, setReversed] = useState(false)
+	const sensors = reversed ? [...initialSensors].reverse() : initialSensors
 
 	return (
 		<div className="absolute top-10 right-0 flex flex-col gap-4 p-4">
 			{sensors.map((sensor, index) => (
-				<div key={index} className="flex flex-col items-center gap-4">
+				<div key={sensor.id} className="flex flex-col items-center gap-4">
 					{index === 1 && sensors.length === 2 && (
 						<Button
 							className="self-center rounded-full px-4 py-2"
-							onClick={switchSensors}
+							onClick={() => setReversed((value) => !value)}
 							variant={'outline'}
 						>
 							<ArrowDownUp />
@@ -95,10 +87,11 @@ function Legend({
 	const [maxColor, setMaxColor] = useState(highColor)
 
 	useEffect(() => {
-		onColorChange && onColorChange(minColor, maxColor)
+		onColorChange?.(minColor, maxColor)
 	}, [minColor, maxColor, onColorChange])
 
-	const sensorData = Array.isArray(sensor.data) ? sensor.data : []
+	const sensorData = sensor.data
+	if (!sensorData.length) return null
 
 	const minValue = Math.min(...sensorData.map((d) => Number(d.value)))
 	const maxValue = Math.max(...sensorData.map((d) => Number(d.value)))

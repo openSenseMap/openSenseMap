@@ -220,17 +220,26 @@ export default function Graph({
 			return
 		}
 
+		const previous = previousChartInputRef.current
+		const sameSeries =
+			previous.isAggregated === isAggregated &&
+			previous.sensors.length === sensors.length &&
+			previous.sensors.every((sensor, index) => sensor.id === sensors[index].id)
 		previousChartInputRef.current = { sensors, isAggregated }
 
 		const newChartData = createMeasurementChartData(sensors, isAggregated)
 
-		setChartData({
+		setChartData((prev) => ({
 			...newChartData,
-			datasets: newChartData.datasets.map((dataset) => ({
+			datasets: newChartData.datasets.map((dataset, index) => ({
 				...dataset,
+				...(sameSeries && {
+					borderColor: prev.datasets[index].borderColor,
+					backgroundColor: prev.datasets[index].backgroundColor,
+				}),
 				showLine: connectDots,
 			})),
-		})
+		}))
 	}, [sensors, isAggregated, connectDots])
 
 	const options: ChartOptions<'line'> = useMemo(() => {
@@ -249,12 +258,12 @@ export default function Graph({
 				x: {
 					type: 'time',
 					time: {
-						unit: datesHave48HourRange(
-							startDate ? new Date(startDate) : new Date(),
-							endDate ? new Date(endDate) : new Date(),
-						)
-							? 'hour'
-							: 'day',
+						unit:
+							startDate &&
+							endDate &&
+							!datesHave48HourRange(new Date(startDate), new Date(endDate))
+								? 'day'
+								: 'hour',
 						displayFormats: {
 							day: 'dd.MM.yyyy',
 							millisecond: 'mm:ss',
@@ -551,7 +560,7 @@ export default function Graph({
 						id="graphTop"
 					>
 						<div className="flex grow flex-wrap items-center gap-2">
-							<DateRangeFilter />
+							<DateRangeFilter measurements={sensors[0].data} />
 							<AggregationFilter />
 						</div>
 						<div className="flex h-full items-start justify-end gap-4 py-2">

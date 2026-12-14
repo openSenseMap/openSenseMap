@@ -1,19 +1,15 @@
 import { addDays } from 'date-fns'
-import { redirect } from 'react-router'
+import { redirect, useOutletContext } from 'react-router'
 import { type Route } from './+types/explore.$deviceId.$sensorId.$'
 import Graph from '~/components/device-detail/graph'
 import MobileBoxView from '~/components/map/layers/mobile/mobile-box-view'
 import { getDeviceExposure } from '~/db/models/device.server'
-import {
-	getChartMeasurement,
-	MAX_CHART_MEASUREMENTS_PER_SENSOR,
-} from '~/db/models/measurement.query.server'
+import { getChartMeasurement } from '~/db/models/measurement.query.server'
 import { getSensor } from '~/db/models/sensor.server'
 import { type SensorWithMeasurementData } from '~/db/schema'
-import {
-	categorizeIntoTrips,
-	type LocationPoint,
-} from '~/lib/mobile-box-helper'
+import { useLiveRefresh } from '~/hooks/use-live-refresh'
+import { MAX_CHART_MEASUREMENTS_PER_SENSOR } from '~/lib/measurement-chart'
+import { fetchMobileTrack, latestMobileTrip } from '~/lib/mobile-box-helper'
 import { shouldRevalidateExceptRootPreferences } from '~/lib/root-preference-revalidation'
 
 export { shouldRevalidateExceptRootPreferences as shouldRevalidate }
@@ -86,152 +82,32 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 		}
 	}
 
-	const normalizedSensor1Data = (
-		sensor1Data.slice(0, MAX_CHART_MEASUREMENTS_PER_SENSOR) as {
-			sensorId: string
-			locationId: bigint | null
-			time: Date
-			value: number | null
-			location: {
-				id: bigint
-				x: number
-				y: number
-			}
-		}[]
-	).map((d) => ({
-		...d,
-		locationId: Number(d.locationId),
-		location: d.location
-			? {
-					...d.location,
-					id: Number(d.location.id),
+	const liveTrip =
+		device.exposure === 'mobile' &&
+		aggregation === 'raw' &&
+		!startDate &&
+		!endDate
+	function normalize(rows: typeof sensor1Data) {
+		const measurements = rows
+			.slice(0, MAX_CHART_MEASUREMENTS_PER_SENSOR)
+			.map((row) => {
+				if (!('location' in row)) return row
+				return {
+					...row,
+					locationId: row.locationId === null ? null : Number(row.locationId),
+					location: row.location
+						? { ...row.location, id: Number(row.location.id) }
+						: null,
 				}
-			: null,
-	}))
-
-	// If device exposure is 'mobile', process trips
-	if (device.exposure === 'mobile' && !startDate) {
-		// Categorize data into trips
-		const dataPoints: LocationPoint[] = normalizedSensor1Data
-			.filter((d) => d.location !== null)
-			.map((d) => ({
-				// null locations cannot be shown on the map and have been filtered above
-				// hence the ! operator is fine here
-				geometry: { x: d.location!.x, y: d.location!.y },
-				time: d.time.toISOString(), // Ensure the time is in ISO format
-			}))
-
-		const trips = categorizeIntoTrips(dataPoints, 600) // 600 seconds (10 minutes) as the time threshold
-
-		// Get the latest 5 trips
-		const latestTrips = trips.slice(0, 1)
-
-		// Calculate the time range of the latest 5 trips
-		const latestTripTimeRange = {
-			startTime: latestTrips[0]?.startTime,
-			endTime: latestTrips[latestTrips.length - 1]?.endTime,
-		}
-
-		// Filter sensor data to include only the points within the time range of the latest 5 trips
-		const filteredData = normalizedSensor1Data.filter((point) => {
-			if (!latestTripTimeRange.startTime || !latestTripTimeRange.endTime)
-				return false
-			const pointTime = point.time.getTime()
-			const tripStartTime = new Date(latestTripTimeRange.startTime).getTime()
-			const tripEndTime = new Date(latestTripTimeRange.endTime).getTime()
-
-			// Keep only the points within the time range of the latest trips
-			return pointTime >= tripStartTime && pointTime <= tripEndTime
-		})
-
-		// Update sensor1 data with the filtered data
-		sensor1.data = filteredData.map((d) => ({
-			...d,
-			sensorId: sensorId, // Set the sensorId to match
-			locationId: d.locationId ?? null, // Retain the locationId if available
-			location: d.location,
-			time: d.time, // Keep the timestamp
-			value: d.value ?? 0, // Set value to the actual value or default it to 0
-		}))
-
-		sensor1.color = sensor1.color || '#8da0cb'
-	} else {
-		sensor1.data = normalizedSensor1Data
-		sensor1.color = sensor1.color || '#8da0cb'
+			})
+		return liveTrip ? latestMobileTrip(measurements) : measurements
 	}
 
+	sensor1.data = normalize(sensor1Data)
+	sensor1.color ||= '#8da0cb'
 	if (sensor2 && sensor2Data) {
-		const normalizedSensor2Data = (
-			sensor2Data.slice(0, MAX_CHART_MEASUREMENTS_PER_SENSOR) as {
-				sensorId: string
-				locationId: bigint | null
-				time: Date
-				value: number | null
-				location: {
-					id: bigint
-					x: number
-					y: number
-				}
-			}[]
-		).map((d) => ({
-			...d,
-			locationId: Number(d.locationId),
-			location: d.location
-				? {
-						...d.location,
-						id: Number(d.location.id),
-					}
-				: null,
-		}))
-
-		if (device.exposure === 'mobile') {
-			// Categorize data into trips
-			const dataPoints: LocationPoint[] = normalizedSensor2Data
-				.filter((d) => d.location !== null)
-				.map((d) => ({
-					// null locations cannot be shown on the map and have been filtered above
-					// hence the ! operator is fine here
-					geometry: { x: d.location!.x, y: d.location!.y },
-					time: d.time.toISOString(), // Ensure the time is in ISO format
-				}))
-
-			const trips = categorizeIntoTrips(dataPoints, 600) // 600 seconds (10 minutes) as the time threshold
-
-			// Get the latest trip --- slice to get more trips if needed
-			const latestTrips = trips.slice(0, 1)
-
-			// Calculate the time range of the latest 5 trips
-			const latestTripTimeRange = {
-				startTime: latestTrips[0]?.startTime,
-				endTime: latestTrips[latestTrips.length - 1]?.endTime,
-			}
-
-			// Filter sensor data to include only the points within the time range of the latest 5 trips
-			const filteredData = normalizedSensor2Data.filter((point) => {
-				if (!latestTripTimeRange.startTime || !latestTripTimeRange.endTime)
-					return false
-				const pointTime = point.time.getTime()
-				const tripStartTime = new Date(latestTripTimeRange.startTime).getTime()
-				const tripEndTime = new Date(latestTripTimeRange.endTime).getTime()
-
-				// Keep only the points within the time range of the latest trips
-				return pointTime >= tripStartTime && pointTime <= tripEndTime
-			})
-
-			// Update sensor2 data with the filtered data
-			sensor2.data = filteredData.map((d) => ({
-				...d,
-				sensorId: sensorId2, // Set the sensorId to match
-				locationId: d.locationId ?? null, // Retain the locationId if available
-				location: d.location,
-				time: d.time, // Keep the timestamp
-				value: d.value ?? 0, // Set value to the actual value or default it to 0
-			}))
-			sensor2.color = sensor2.color || '#fc8d62'
-		} else {
-			sensor2.data = normalizedSensor2Data
-			sensor2.color = sensor2.color || '#fc8d62'
-		}
+		sensor2.data = normalize(sensor2Data)
+		sensor2.color ||= '#fc8d62'
 	}
 
 	return {
@@ -245,20 +121,66 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 	}
 }
 
-export default function SensorView({ loaderData }: Route.ComponentProps) {
+export default function SensorView({
+	loaderData,
+	params,
+}: Route.ComponentProps) {
+	const liveMobile = useOutletContext<boolean>()
+	const data = useLiveRefresh(
+		loaderData,
+		liveMobile,
+		async (current, signal) => {
+			let limitExceeded = current.limitExceeded
+			const sensors = await Promise.all(
+				current.sensors.map(async (sensor) => {
+					const updates = await fetchMobileTrack(
+						params.deviceId,
+						signal,
+						sensor.data[0]?.time?.toISOString(),
+						sensor.id,
+					)
+					if (!updates.length) return sensor
+					const points = updates.map(
+						({ time, value, locationId, geometry }) => ({
+							time: new Date(time),
+							value,
+							sensorId: sensor.id,
+							locationId,
+							location: { id: locationId, ...geometry },
+						}),
+					)
+					const combined = [...points, ...sensor.data]
+					if (combined.length > MAX_CHART_MEASUREMENTS_PER_SENSOR)
+						limitExceeded = true
+					return { ...sensor, data: latestMobileTrip(combined) }
+				}),
+			)
+			if (sensors.every((sensor, i) => sensor === current.sensors[i]))
+				return current
+			return {
+				...current,
+				sensors,
+				limitExceeded,
+				showingLatestOnly: limitExceeded,
+			}
+		},
+	)
 	return (
 		<>
 			<Graph
-				aggregation={loaderData.aggregation}
-				sensors={loaderData.sensors}
-				startDate={loaderData.startDate ?? undefined}
-				endDate={loaderData.endDate ?? undefined}
-				limitExceeded={loaderData.limitExceeded}
-				showingLatestOnly={loaderData.showingLatestOnly}
+				aggregation={data.aggregation}
+				sensors={data.sensors}
+				startDate={data.startDate ?? undefined}
+				endDate={data.endDate ?? undefined}
+				limitExceeded={data.limitExceeded}
+				showingLatestOnly={data.showingLatestOnly}
 			/>
-			{loaderData.device?.exposure === 'mobile' &&
-				(!loaderData.limitExceeded || loaderData.showingLatestOnly) && (
-					<MobileBoxView sensors={loaderData.sensors} />
+			{data.device?.exposure === 'mobile' &&
+				(!data.limitExceeded || data.showingLatestOnly) && (
+					<MobileBoxView
+						key={data.sensors.map((s) => s.id).join('/')}
+						sensors={data.sensors}
+					/>
 				)}
 		</>
 	)

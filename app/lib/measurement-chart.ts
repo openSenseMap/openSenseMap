@@ -1,5 +1,7 @@
 import { type ChartData, type ChartDataset, type Point } from 'chart.js'
 
+export const MAX_CHART_MEASUREMENTS_PER_SENSOR = 3600
+
 export interface MeasurementChartPoint extends Point {
 	x: number
 	timestamp: number

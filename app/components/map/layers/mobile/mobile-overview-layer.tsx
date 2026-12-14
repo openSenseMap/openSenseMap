@@ -1,8 +1,7 @@
 import bbox from '@turf/bbox'
 import { point, featureCollection } from '@turf/helpers'
-import { type FeatureCollection, type Point } from 'geojson'
 import { CalendarClock } from 'lucide-react'
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Source, Layer, useMap, Popup } from 'react-map-gl/maplibre'
 import MapLegend from './mobile-overview-legend'
 import {
@@ -153,37 +152,7 @@ export default function MobileOverviewLayer({
 		})
 	}, [trips])
 
-	const [sourceData, setSourceData] = useState<FeatureCollection<
-		Point,
-		{
-			color: string
-			tripNumber: number
-			timestamp: string
-			pointCount?: number
-			isCluster?: boolean
-			startTime?: string
-			endTime?: string
-			clusterId?: string
-		}
-	> | null>(null)
-
-	const [expandedSourceData, setExpandedSourceData] =
-		useState<FeatureCollection<
-			Point,
-			{
-				color: string
-				tripNumber: number
-				timestamp: string
-				clusterId: string
-			}
-		> | null>(null)
-
 	const { osem: mapRef } = useMap()
-
-	// Legend items state
-	const [legendItems, setLegendItems] = useState<
-		{ label: string; color: string }[]
-	>([])
 
 	// State to track the highlighted trip number
 	const [highlightedTrip, setHighlightedTrip] = useState<number | null>(null)
@@ -203,9 +172,7 @@ export default function MobileOverviewLayer({
 
 	const [showOriginalColors, setShowOriginalColors] = useState(true)
 
-	useEffect(() => {
-		if (!clusteredTrips || clusteredTrips.length === 0) return
-
+	const { sourceData, expandedSourceData, legendItems } = useMemo(() => {
 		const colors = generateColors(clusteredTrips.length)
 
 		// Convert clustered trips into GeoJSON Points
@@ -246,13 +213,18 @@ export default function MobileOverviewLayer({
 			color: colors[index],
 		}))
 
-		setSourceData(featureCollection(points))
-		setExpandedSourceData(featureCollection(expandedPoints))
-		setLegendItems(legend)
+		return {
+			sourceData: featureCollection(points),
+			expandedSourceData: featureCollection(expandedPoints),
+			legendItems: legend,
+		}
 	}, [clusteredTrips])
 
+	// Fit on opening the track only. Subsequent points must not move the camera.
+	const fitted = useRef(locations.length === 0)
 	useEffect(() => {
-		if (!mapRef || !sourceData) return
+		if (!mapRef || !sourceData.features.length || fitted.current) return
+		fitted.current = true
 
 		const bounds = bbox(sourceData).slice(0, 4) as [
 			number,
@@ -270,15 +242,16 @@ export default function MobileOverviewLayer({
 		})
 	}, [mapRef, sourceData])
 
-	const handleHover = useCallback(
-		(event: any) => {
+	useEffect(() => {
+		if (!mapRef) return
+
+		const onMouseMove = (event: any) => {
 			if (!showOriginalColors) {
-				setHighlightedTrip(null)
-				setPopupInfo(null)
-				setHoveredCluster(null)
+				mapRef.getCanvas().style.cursor = ''
 				return
 			}
 
+			mapRef.getCanvas().style.cursor = event.features?.length ? 'pointer' : ''
 			if (event.features && event.features.length > 0) {
 				const feature = event.features[0]
 				const {
@@ -312,21 +285,6 @@ export default function MobileOverviewLayer({
 				setPopupInfo(null)
 				setHoveredCluster(null)
 			}
-		},
-		[showOriginalColors],
-	)
-
-	useEffect(() => {
-		if (!mapRef) return
-
-		const onMouseMove = (event: any) => {
-			if (!showOriginalColors) {
-				mapRef.getCanvas().style.cursor = ''
-				return
-			}
-
-			mapRef.getCanvas().style.cursor = event.features?.length ? 'pointer' : ''
-			handleHover(event)
 		}
 
 		const onMouseLeave = () => {
@@ -344,9 +302,9 @@ export default function MobileOverviewLayer({
 			mapRef.off('mousemove', 'box-overview-layer', onMouseMove)
 			mapRef.off('mouseleave', 'box-overview-layer', onMouseLeave)
 		}
-	}, [mapRef, handleHover, showOriginalColors])
+	}, [mapRef, showOriginalColors])
 
-	if (!sourceData) return null
+	if (!sourceData.features.length) return null
 
 	return (
 		<>
@@ -413,7 +371,7 @@ export default function MobileOverviewLayer({
 			</Source>
 
 			{/* Expanded cluster points - shown on hover */}
-			{hoveredCluster && expandedSourceData && (
+			{hoveredCluster && (
 				<Source
 					id="box-overview-expanded-source"
 					type="geojson"

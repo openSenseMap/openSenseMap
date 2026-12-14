@@ -9,8 +9,7 @@ import {
 	measurements1yearView,
 } from '~/db/schema'
 import { drizzleClient } from '~/db.server'
-
-export const MAX_CHART_MEASUREMENTS_PER_SENSOR = 3600
+import { MAX_CHART_MEASUREMENTS_PER_SENSOR } from '~/lib/measurement-chart'
 
 export function getChartMeasurement(
 	sensorId: string,
