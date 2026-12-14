@@ -30,7 +30,7 @@ export default function MapLegend({
 }: MapLegendProps) {
 	const positionClasses = {
 		'top-left': 'top-4 left-4',
-		'top-right': 'top-14 right-2',
+		'top-right': 'top-[var(--map-header-height,3.75rem)] right-2',
 		'bottom-left': 'bottom-4 left-4',
 		'bottom-right': 'bottom-4 right-4',
 	}

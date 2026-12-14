@@ -6,10 +6,12 @@ import LanguageSelector from '../landing/header/language-selector'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import ThemeToggle from '../landing/header/theme-toggle'
 import { MapPinned } from 'lucide-react'
+import { type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../ui/button'
 
 interface MapHeaderProps {
+	ref?: Ref<HTMLElement>
 	devices: any
 	measurementCount: number | undefined
 	onHomeClick?: () => void
@@ -18,6 +20,7 @@ interface MapHeaderProps {
 }
 
 export default function MapHeader({
+	ref,
 	devices,
 	measurementCount,
 	onHomeClick,
@@ -27,7 +30,10 @@ export default function MapHeader({
 	const { t } = useTranslation('menu')
 
 	return (
-		<header className="pointer-events-none absolute top-0 left-0 z-20 w-full">
+		<header
+			ref={ref}
+			className="pointer-events-none absolute top-0 left-0 z-20 w-full"
+		>
 			<div className="pointer-events-auto grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 px-3 py-2 lg:flex lg:items-start lg:justify-between lg:gap-4">
 				<div className="relative flex min-w-0 items-center gap-1 lg:gap-3">
 					<Home

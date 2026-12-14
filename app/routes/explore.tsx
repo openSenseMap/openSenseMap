@@ -514,6 +514,8 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 	const { devices, availableTags, measurementCount } = loaderData
 	const { mapPreferences, userDeviceLocations } = useRootRouteLoaderData()
 	const { t } = useTranslation()
+	const exploreRef = useRef<HTMLDivElement>(null)
+	const headerRef = useRef<HTMLElement>(null)
 	const mapRef = useRef<MapRef | null>(null)
 	const appliedInitialMyAreaRef = useRef(false)
 	// MapLibre markers are imperative DOM nodes, so refs avoid stale React state.
@@ -1040,10 +1042,32 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 
 	useEffect(() => removeAllClusterMarkers, [removeAllClusterMarkers])
 
+	useEffect(() => {
+		const explore = exploreRef.current
+		const header = headerRef.current
+		if (!explore || !header) return
+
+		const updateHeaderHeight = () => {
+			explore.style.setProperty(
+				'--map-header-height',
+				`${header.getBoundingClientRect().height}px`,
+			)
+		}
+		updateHeaderHeight()
+		const observer = new ResizeObserver(updateHeaderHeight)
+		observer.observe(header)
+		return () => observer.disconnect()
+	}, [])
+
 	return (
-		<div className="relative h-full w-full" aria-busy={pendingUi.filters}>
+		<div
+			ref={exploreRef}
+			className="relative h-full w-full"
+			aria-busy={pendingUi.filters}
+		>
 			<MapProvider>
 				<MapHeader
+					ref={headerRef}
 					devices={filteredDevices}
 					measurementCount={measurementCount}
 					onHomeClick={handleHomeClick}
