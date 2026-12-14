@@ -30,13 +30,14 @@ export async function* streamMeasurements(
 	batchSize = 1000,
 ) {
 	const values: (string[] | string | number)[] = [
-		sensorIds,
-		fromDate.toISOString(),
-		toDate.toISOString(),
+		sensorIds, // $1 contains all matching sensor IDs.
+		fromDate.toISOString(), // $2 is the inclusive start time.
+		toDate.toISOString(), // $3 is the inclusive end time.
 	]
 
 	const columns = 'm.sensor_id, m.time, m.value, m.location_id'
 	const timeRange = 'm.time BETWEEN $2 AND $3'
+	// With bounds, the first SELECT handles readings that use the box position.
 	const stationSensors = bounds ? '$8::text[]' : '$1::text[]'
 	let sqlQuery = `
 		SELECT ${columns}, NULL::double precision AS lon, NULL::double precision AS lat
@@ -45,7 +46,11 @@ export async function* streamMeasurements(
 	`
 
 	if (bounds) {
+		// $4 through $7 form the envelope in west, south, east, north order.
+		// $8 contains sensors whose box position is inside the envelope.
 		values.push(...bounds.coordinates, bounds.stationSensorIds)
+		// The second SELECT uses $1 because a reading's point can be inside
+		// the envelope even when its box position is outside.
 		sqlQuery += `
 			AND m.location_id IS NULL
 			UNION ALL
