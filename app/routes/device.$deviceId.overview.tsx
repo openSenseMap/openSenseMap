@@ -1,9 +1,10 @@
-import { ArrowLeft, ClipboardCopy, CopyCheck } from 'lucide-react'
+import { ClipboardCopy, CopyCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { redirect, Link } from 'react-router'
+import { redirect } from 'react-router'
 import { type Route } from './+types/device.$deviceId.overview'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
+import { BackToDashboardLink } from '~/components/back-to-dashboard-link'
 import { NavBar } from '~/components/nav-bar'
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
 import { getDeviceWithoutSensors } from '~/db/models/device.server'
@@ -62,12 +63,7 @@ export default function DeviceOverview({
 		<div className="font-helvetica space-y-6 px-4 pb-16 sm:px-6 lg:px-8">
 			<NavBar />
 
-			<p className="inline-block rounded p-3 text-[#676767] hover:bg-[#eee]">
-				<ArrowLeft className="mr-2 inline h-5 w-5" />
-				<Link to="/profile/me" prefetch="intent">
-					{t('back_to_dashboard')}
-				</Link>
-			</p>
+			<BackToDashboardLink />
 
 			<main className="mx-auto max-w-(--breakpoint-xl)">
 				<div className="space-y-0.5 text-center">
