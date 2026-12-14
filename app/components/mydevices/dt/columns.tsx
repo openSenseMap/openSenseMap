@@ -1,10 +1,6 @@
 'use client'
 
-import {
-	createColumnHelper,
-	type RowData,
-	type ColumnDef,
-} from '@tanstack/react-table'
+import { createColumnHelper, type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Ellipsis, LucideMapPin } from 'lucide-react'
 import { type UseTranslationResponse } from 'react-i18next'
 import { Link } from 'react-router'
@@ -63,15 +59,29 @@ export function getColumns(
 
 				return (
 					<div className="flex items-center gap-2">
-						<span
-							className={
-								isArchived
-									? 'text-muted-foreground line-through opacity-70'
-									: ''
-							}
-						>
-							{device.name}
-						</span>
+						{isOwner ? (
+							<Link
+								to={
+									isArchived
+										? `/device/${device.id}/overview`
+										: `/device/${device.id}/edit/general`
+								}
+								prefetch="intent"
+								className="text-primary font-medium underline-offset-4 hover:underline"
+							>
+								{device.name}
+							</Link>
+						) : (
+							<span
+								className={
+									isArchived
+										? 'text-muted-foreground line-through opacity-70'
+										: undefined
+								}
+							>
+								{device.name}
+							</span>
+						)}
 						{isArchived ? (
 							<span className="text-muted-foreground rounded-md border px-2 py-0.5 text-xs">
 								{t('archived')}
