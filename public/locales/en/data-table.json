@@ -13,6 +13,10 @@
 	"actions": "Actions",
 	"name": "Name",
 	"createdAt": "Created at",
+	"last_measurement": "Last measurement",
+	"no_measurements": "No measurements",
+	"sensor_count": "Sensors",
+	"archived": "Archived",
 	"exposure": "Exposure",
 	"exposure_values": {
 		"indoor": "Indoor",

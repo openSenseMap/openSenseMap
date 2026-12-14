@@ -1,4 +1,14 @@
-import { eq, inArray, sql, type ExtractTablesWithRelations } from 'drizzle-orm'
+import {
+	and,
+	count,
+	desc,
+	eq,
+	inArray,
+	isNotNull,
+	max,
+	sql,
+	type ExtractTablesWithRelations,
+} from 'drizzle-orm'
 import { type PgTransaction } from 'drizzle-orm/pg-core'
 import { type PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js'
 import {
@@ -6,9 +16,8 @@ import {
 	type Profile,
 	profile,
 	device,
+	measurement,
 	sensor,
-	measurements10minView,
-	measurements1dayView,
 } from '~/db/schema'
 import type * as schema from '~/db/schema'
 import { drizzleClient } from '~/db.server'
@@ -54,6 +63,31 @@ export async function getProfileByUsername(username: string) {
 export async function getProfileSensorCount(deviceIds: string[]) {
 	if (deviceIds.length === 0) return 0
 	return drizzleClient.$count(sensor, inArray(sensor.deviceId, deviceIds))
+}
+
+export async function getProfileDeviceStats(deviceIds: string[]) {
+	if (deviceIds.length === 0) return []
+
+	const latestMeasurement = drizzleClient
+		.select({ time: measurement.time })
+		.from(measurement)
+		.where(
+			and(eq(measurement.sensorId, sensor.id), isNotNull(measurement.value)),
+		)
+		.orderBy(desc(measurement.time))
+		.limit(1)
+		.as('latest_measurement')
+
+	return drizzleClient
+		.select({
+			id: sensor.deviceId,
+			sensorCount: count(),
+			lastMeasurementAt: max(latestMeasurement.time),
+		})
+		.from(sensor)
+		.leftJoinLateral(latestMeasurement, sql`true`)
+		.where(inArray(sensor.deviceId, deviceIds))
+		.groupBy(sensor.deviceId)
 }
 
 /**

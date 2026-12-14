@@ -52,6 +52,7 @@ Object.defineProperty(authSessionStorage, 'commitSession', {
 })
 
 const USER_SESSION_KEY = 'userId'
+const LOGIN_ID_SESSION_KEY = 'loginId'
 const DISMISSED_GRACE_TOS_VERSION_SESSION_KEY = 'dismissedGraceTosVersionId'
 
 export async function getUserSession(request: Request) {
@@ -65,6 +66,12 @@ export async function getUserId(
 	const session = await getUserSession(request)
 	const userId = session.get(USER_SESSION_KEY)
 	return userId
+}
+
+export async function getLoginId(request: Request) {
+	const session = await getUserSession(request)
+	const loginId = session.get(LOGIN_ID_SESSION_KEY)
+	return typeof loginId === 'string' ? loginId : null
 }
 
 export async function getDismissedGraceTosVersionId(request: Request) {
@@ -164,6 +171,8 @@ export async function createUserSession({
 }) {
 	const session = await getUserSession(request)
 	session.set(USER_SESSION_KEY, userId)
+	// Identifies a login for browser preferences and is not an authentication credential.
+	session.set(LOGIN_ID_SESSION_KEY, crypto.randomUUID())
 	session.unset(DISMISSED_GRACE_TOS_VERSION_SESSION_KEY)
 	session.flash('global_message', 'You successfully logged in.')
 	return redirect(redirectTo, {
@@ -186,6 +195,7 @@ export async function logout({
 }) {
 	const session = await getUserSession(request)
 	session.unset(USER_SESSION_KEY)
+	session.unset(LOGIN_ID_SESSION_KEY)
 	session.unset(DISMISSED_GRACE_TOS_VERSION_SESSION_KEY)
 	session.flash('global_message', 'You successfully logged out.')
 	return redirect(redirectTo, {
