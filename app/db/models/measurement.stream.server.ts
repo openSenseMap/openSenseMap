@@ -1,58 +1,70 @@
 import { pg } from '~/db.server'
 
+export type MeasurementBounds = {
+	coordinates: [west: number, south: number, east: number, north: number]
+	stationSensorIds: string[]
+}
+
+type StreamedMeasurement = {
+	sensor_id: string
+	time: Date
+	value: number | null
+	location_id: string | null
+	lon: number | null
+	lat: number | null
+}
+
 /**
  * Stream measurements in batches from Postgres
  * @param sensorIds list of sensor IDs
  * @param fromDate start of date range
  * @param toDate end of date range
- * @param bbox optional bounding box [lngSW, latSW, lngNE, latNE]
+ * @param bounds optional bounding box and sensors whose box position is inside it
  * @param batchSize number of rows per batch
  */
 export async function* streamMeasurements(
 	sensorIds: string[],
 	fromDate: Date,
 	toDate: Date,
-	bbox?: any,
+	bounds?: MeasurementBounds,
 	batchSize = 1000,
 ) {
-	// Build parameterized query values array preventing sql injections
-	const values: any[] = [
-		sensorIds, // $1 - array of sensor IDs
-		fromDate instanceof Date ? fromDate.toISOString() : fromDate, // $2 - start date as ISO string
-		toDate instanceof Date ? toDate.toISOString() : toDate, // $3 - end date as ISO string
+	const values: (string[] | string | number)[] = [
+		sensorIds, // $1 contains all matching sensor IDs.
+		fromDate.toISOString(), // $2 is the inclusive start time.
+		toDate.toISOString(), // $3 is the inclusive end time.
 	]
 
-	// check if sensor_id is in the array and filter by date range
-	let conditions = `m.sensor_id = ANY($1::text[]) AND m.time BETWEEN $2 AND $3`
-
-	if (bbox) {
-		const [lngSW, latSW, lngNE, latNE] = bbox
-		values.push(lngSW, latSW, lngNE, latNE)
-		const idx = values.length - 4 // start index of bbox params in values (0-based -> $n numbering)
-		// NOTE: pg placeholders are 1-based, so use idx + 1 .. idx + 4
-		conditions += ` AND (
-		m.location_id IS NULL OR
-		ST_Contains(
-		  ST_MakeEnvelope($${idx + 1}::double precision, $${idx + 2}::double precision, $${idx + 3}::double precision, $${idx + 4}::double precision, 4326),
-		  l.location
-		)
-	  )`
-	}
-
-	const sqlQuery = `
-	  SELECT 
-		m.sensor_id,
-		m.time,
-		m.value,
-		l.location,
-		m.location_id
-	  FROM measurement m
-	  LEFT JOIN location l ON m.location_id = l.id
-	  WHERE ${conditions}
-	  ORDER BY m.time ASC
+	const columns = 'm.sensor_id, m.time, m.value, m.location_id'
+	const timeRange = 'm.time BETWEEN $2 AND $3'
+	// With bounds, the first SELECT handles readings that use the box position.
+	const stationSensors = bounds ? '$8::text[]' : '$1::text[]'
+	let sqlQuery = `
+		SELECT ${columns}, NULL::double precision AS lon, NULL::double precision AS lat
+		FROM measurement m
+		WHERE m.sensor_id = ANY(${stationSensors}) AND ${timeRange}
 	`
 
-	const cursor = pg.unsafe(sqlQuery, values).cursor(batchSize)
+	if (bounds) {
+		// $4 through $7 form the envelope in west, south, east, north order.
+		// $8 contains sensors whose box position is inside the envelope.
+		values.push(...bounds.coordinates, bounds.stationSensorIds)
+		// The second SELECT uses $1 because a reading's point can be inside
+		// the envelope even when its box position is outside.
+		sqlQuery += `
+			AND m.location_id IS NULL
+			UNION ALL
+			SELECT ${columns}, ST_X(l.location) AS lon, ST_Y(l.location) AS lat
+			FROM measurement m
+			JOIN location l ON m.location_id = l.id
+			WHERE m.sensor_id = ANY($1::text[]) AND ${timeRange}
+			  AND ST_Contains(ST_MakeEnvelope($4, $5, $6, $7, 4326), l.location)
+		`
+	}
+
+	const cursor = pg
+		.unsafe<StreamedMeasurement[]>(`${sqlQuery} ORDER BY time ASC`, values)
+		.cursor(batchSize)
 
 	for await (const rows of cursor) {
 		yield rows

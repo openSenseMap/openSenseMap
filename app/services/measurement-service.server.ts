@@ -286,7 +286,7 @@ export function transformMeasurement(
 		sensorId: string
 		createdAt: Date | null
 		value: number | null
-		locationId: bigint | null
+		locationId: bigint | string | null
 	},
 	sensorsMap: Record<string, any>,
 	locationsMap: Record<string, any>,
@@ -317,7 +317,8 @@ export function transformMeasurement(
 				result.height = measurementLocation?.height ?? sensor?.height ?? null
 				break
 			case 'boxid':
-				result.boxid = sensor?.boxid
+			case 'boxId':
+				result[col] = sensor?.boxId
 				break
 			case 'boxName':
 				result.boxName = sensor?.boxName
