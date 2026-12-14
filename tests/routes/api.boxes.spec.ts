@@ -4,7 +4,8 @@ import { type Route } from '../../.react-router/types/app/routes/+types/api.boxe
 import { BASE_URL } from '../../vitest.setup'
 import { createDevice, deleteDevice } from '~/db/models/device.server'
 import { deleteUserByEmail } from '~/db/models/user.server'
-import { type Device, type User } from '~/db/schema'
+import { device, sensor, type Device, type User } from '~/db/schema'
+import { drizzleClient } from '~/db.server'
 import { createToken } from '~/lib/jwt'
 import { loader, action } from '~/routes/api.boxes'
 import { registerUser } from '~/services/user-service.server'
@@ -101,6 +102,83 @@ describe('openSenseMap API Routes: /boxes', () => {
 	})
 
 	describe('GET', () => {
+		it('returns every outdoor box in a full bbox request with cached sensor readings', async () => {
+			invariant(user, 'Test user must be registered')
+			const fixture = {
+				name: 'Area Weather Station',
+				longitude: 7.5,
+				latitude: 51.5,
+				exposure: 'outdoor' as const,
+				userId: user.id,
+				apiKey: 'fixture-token',
+				tags: [`${grouptag}-weather`],
+			}
+			const outdoorCount = 21
+			const boxes = await drizzleClient
+				.insert(device)
+				.values([
+					...Array.from({ length: outdoorCount }, () => fixture),
+					{ ...fixture, exposure: 'indoor' },
+					{ ...fixture, longitude: 8.5 },
+				])
+				.returning({ id: device.id })
+			createdDeviceIds.push(...boxes.map(({ id }) => id))
+
+			const latest = { createdAt: '2026-01-02T03:04:05.000Z', value: 18.5 }
+			const [temperature] = await drizzleClient
+				.insert(sensor)
+				.values({
+					deviceId: boxes[0].id,
+					title: '🌡 Temp',
+					unit: '°C',
+					lastMeasurement: latest,
+				})
+				.returning({ id: sensor.id })
+
+			const params = new URLSearchParams({
+				bbox: '7,51,8,52',
+				exposure: 'outdoor',
+				grouptag: fixture.tags[0],
+				full: 'true',
+			})
+			const request = new Request(`${BASE_URL}/boxes?${params}`)
+			const response = await loader({ request } as Route.LoaderArgs)
+			const body = await response.json()
+			expect(response.status).toBe(200)
+			expect(body).toHaveLength(outdoorCount)
+			expect(body.map(({ id }: { id: string }) => id).sort()).toEqual(
+				boxes
+					.slice(0, outdoorCount)
+					.map(({ id }) => id)
+					.sort(),
+			)
+			const first = body.find(({ id }: { id: string }) => id === boxes[0].id)
+			expect(first).toMatchObject({
+				_id: boxes[0].id,
+				name: fixture.name,
+				exposure: 'outdoor',
+				currentLocation: { type: 'Point', coordinates: [7.5, 51.5] },
+				sensors: [
+					{
+						_id: temperature.id,
+						title: '🌡 Temp',
+						unit: '°C',
+						lastMeasurement: { ...latest, value: '18.5' },
+					},
+				],
+			})
+			expect(first).not.toHaveProperty('apiKey')
+			expect(first).not.toHaveProperty('access_token')
+
+			params.set('full', 'false')
+			const summary = await loader({
+				request: new Request(`${BASE_URL}/boxes?${params}`),
+			} as Route.LoaderArgs)
+			const summaryBoxes = await summary.json()
+			expect(summaryBoxes).toHaveLength(5)
+			expect(summaryBoxes[0]).not.toHaveProperty('sensors')
+		})
+
 		it('should search for boxes with a specific name and limit the results', async () => {
 			const searchParams = new URLSearchParams({
 				format: 'geojson',
