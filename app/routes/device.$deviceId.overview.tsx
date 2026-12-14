@@ -5,6 +5,7 @@ import { redirect, Link } from 'react-router'
 import { type Route } from './+types/device.$deviceId.overview'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { NavBar } from '~/components/nav-bar'
+import { DeviceHeader } from '~/components/device/device-header'
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
 import { getDeviceWithoutSensors } from '~/db/models/device.server'
 import { getSensorsWithLastMeasurement } from '~/db/models/sensor.server'
@@ -70,11 +71,9 @@ export default function DeviceOverview({
 			</p>
 
 			<main className="mx-auto max-w-(--breakpoint-xl)">
-				<div className="space-y-0.5 text-center">
-					<h2 className="text-3xl font-bold tracking-normal">
-						{t('device_overview')}
-					</h2>
-					<p className="text-muted-foreground">{t('show_details')}</p>
+				<div className="space-y-3">
+					{deviceData && <DeviceHeader device={deviceData} />}
+					<h2 className="text-lg font-medium">{t('device_overview')}</h2>
 				</div>
 
 				<Card className="mt-5">
@@ -122,26 +121,6 @@ export default function DeviceOverview({
 									<TableCell className="border-r">{t('exposure')}</TableCell>
 									<TableCell className="border-r font-semibold">
 										{deviceData?.exposure}
-									</TableCell>
-								</TableRow>
-
-								<TableRow>
-									<TableCell className="border-r">ID</TableCell>
-									<TableCell className="border-r font-semibold">
-										<div className="flex items-center">
-											<div className="grow">{deviceData?.id}</div>
-											<div>
-												{copiedToClipboard === 'id' ? (
-													<CopyCheck />
-												) : (
-													<ClipboardCopy
-														onClick={() =>
-															copyToClipboard('id', deviceData?.id)
-														}
-													/>
-												)}
-											</div>
-										</div>
 									</TableCell>
 								</TableRow>
 

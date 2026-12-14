@@ -1,6 +1,7 @@
 import { addDays } from 'date-fns'
-import { redirect } from 'react-router'
+import { redirect, useRouteLoaderData } from 'react-router'
 import { type Route } from './+types/explore.$deviceId.$sensorId.$'
+import { type loader as deviceLoader } from './explore.$deviceId'
 import Graph from '~/components/device-detail/graph'
 import MobileBoxView from '~/components/map/layers/mobile/mobile-box-view'
 import { getDeviceExposure } from '~/db/models/device.server'
@@ -246,9 +247,14 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 }
 
 export default function SensorView({ loaderData }: Route.ComponentProps) {
+	const device = useRouteLoaderData<typeof deviceLoader>(
+		'routes/explore.$deviceId',
+	)?.device
+
 	return (
 		<>
 			<Graph
+				device={device}
 				aggregation={loaderData.aggregation}
 				sensors={loaderData.sensors}
 				startDate={loaderData.startDate ?? undefined}

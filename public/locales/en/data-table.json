@@ -27,6 +27,7 @@
 	"data_upload": "Data upload",
 	"support": "Support",
 	"copy_id": "Copy ID",
+	"copy_id_failed": "Could not copy the ID.",
 	"copied": "ID copied successfully",
 	"delete": "Delete"
 }

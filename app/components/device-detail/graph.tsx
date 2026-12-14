@@ -45,6 +45,8 @@ import {
 	DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { DeviceHeader } from '~/components/device/device-header'
+import { type Device } from '~/db/schema'
 import { datesHave48HourRange } from '~/lib/utils'
 import { useTranslation } from 'react-i18next'
 import {
@@ -129,6 +131,7 @@ const GraphWithZoom = ({
 }
 
 interface GraphProps {
+	device: Pick<Device, 'id' | 'name'> | undefined
 	aggregation: string
 	sensors: any[]
 	startDate?: string
@@ -138,6 +141,7 @@ interface GraphProps {
 }
 
 export default function Graph({
+	device,
 	aggregation,
 	sensors,
 	startDate,
@@ -528,6 +532,7 @@ export default function Graph({
 				nodeRef={nodeRef as RefObject<HTMLDivElement>}
 				bounds="#osem"
 				handle="#graphTop"
+				cancel="button"
 				defaultPosition={{ x: offsetPositionX, y: offsetPositionY }}
 				onDrag={handleDrag}
 				disabled={!isBrowser && !isTablet}
@@ -550,7 +555,14 @@ export default function Graph({
 						className="flex cursor-move items-start justify-between gap-2 px-2 pt-2"
 						id="graphTop"
 					>
-						<div className="flex grow flex-wrap items-center gap-2">
+						<div className="flex min-w-0 grow flex-wrap items-center gap-2">
+							{device && (
+								<DeviceHeader
+									device={device}
+									compact
+									className="mr-2 w-full md:w-auto md:max-w-56"
+								/>
+							)}
 							<DateRangeFilter />
 							<AggregationFilter />
 						</div>

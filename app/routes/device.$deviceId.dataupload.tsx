@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import { redirect, Form, Link, useNavigation } from 'react-router'
 import { type Route } from './+types/device.$deviceId.dataupload'
 import { NavBar } from '~/components/nav-bar'
+import { DeviceHeader } from '~/components/device/device-header'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
@@ -15,7 +16,7 @@ import {
 	SelectValue,
 } from '~/components/ui/select'
 import { Textarea } from '~/components/ui/textarea'
-import { getDevice } from '~/db/models/device.server'
+import { getDevice, getUserDeviceIdentity } from '~/db/models/device.server'
 import { StandardResponse } from '~/lib/responses'
 import { logServerError } from '~/lib/sentry.server'
 import { postNewMeasurements } from '~/services/measurement-service.server'
@@ -25,12 +26,15 @@ type UploadActionData = {
 	error?: string
 }
 
-export async function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request, params }: Route.LoaderArgs) {
 	//* if user is not logged in, redirect to home
 	const userId = await getUserId(request)
 	if (!userId) return redirect('/')
 
-	return {}
+	const device = await getUserDeviceIdentity({ id: params.deviceId, userId })
+	if (!device) throw new Response('Device not found', { status: 404 })
+
+	return { device }
 }
 
 export async function action({
@@ -106,6 +110,7 @@ export async function action({
 }
 
 export default function DataUpload({
+	loaderData: { device },
 	actionData,
 	params,
 }: Route.ComponentProps) {
@@ -124,6 +129,7 @@ export default function DataUpload({
 	return (
 		<div className="font-helvetica space-y-6 px-4 pb-16 sm:px-6 lg:px-10">
 			<NavBar />
+			<DeviceHeader device={device} />
 
 			<div>
 				<div className="font-helvetica grid grid-cols-1 gap-6 text-[15px] tracking-wide md:grid-cols-8 md:gap-10 lg:grid-rows-1">

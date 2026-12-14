@@ -264,6 +264,17 @@ export function getUserDevice({ id, userId }: Pick<Device, 'id' | 'userId'>) {
 	})
 }
 
+export function getUserDeviceIdentity({
+	id,
+	userId,
+}: Pick<Device, 'id' | 'userId'>) {
+	return drizzleClient.query.device.findFirst({
+		where: (device, { and, eq }) =>
+			and(eq(device.id, id), eq(device.userId, userId)),
+		columns: { id: true, name: true },
+	})
+}
+
 export function getLocations(
 	{ id }: Pick<Device, 'id'>,
 	fromDate: Date,

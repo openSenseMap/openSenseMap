@@ -16,21 +16,24 @@ import { redirect, Link, Outlet } from 'react-router'
 import { type Route } from './+types/device.$deviceId.edit'
 import { EditDeviceSidebarNav } from '~/components/mydevices/edit-device/edit-device-sidebar-nav'
 import { NavBar } from '~/components/nav-bar'
+import { DeviceHeader } from '~/components/device/device-header'
 import { Separator } from '~/components/ui/separator'
+import { getUserDeviceIdentity } from '~/db/models/device.server'
 import { getIntegrations } from '~/db/models/integration.server'
 import { getLucideIcon } from '~/lib/lucide-icon-map'
 import { getUserId } from '~/services/session-service.server'
 import { useTranslation } from 'react-i18next'
 
 //*****************************************************
-export async function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request, params }: Route.LoaderArgs) {
 	//* if user is not logged in, redirect to home
 	const userId = await getUserId(request)
 	if (!userId) return redirect('/')
 
-	return {
-		integrations: await getIntegrations(),
-	}
+	const device = await getUserDeviceIdentity({ id: params.deviceId, userId })
+	if (!device) throw new Response('Device not found', { status: 404 })
+
+	return { device, integrations: await getIntegrations() }
 }
 
 //*****************************************************
@@ -40,7 +43,7 @@ export async function action() {
 
 //**********************************
 export default function EditBox({
-	loaderData: { integrations },
+	loaderData: { device, integrations },
 	params: { deviceId },
 }: Route.ComponentProps) {
 	const [toastOpen, setToastOpen] = useState(false)
@@ -169,11 +172,9 @@ export default function EditBox({
 				)}
 			</div>
 
-			<div className="space-y-0.5">
-				<h2 className="text-2xl font-bold tracking-tight">
-					{t('device_settings')}
-				</h2>
-				<p className="text-muted-foreground">{t('manage_device_data')}</p>
+			<div className="space-y-3">
+				<DeviceHeader device={device} />
+				<h2 className="text-lg font-medium">{t('device_settings')}</h2>
 			</div>
 
 			<Separator />

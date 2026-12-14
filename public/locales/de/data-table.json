@@ -27,6 +27,7 @@
 	"data_upload": "Daten hochladen",
 	"support": "Unterstützung",
 	"copy_id": "ID kopieren",
+	"copy_id_failed": "Die ID konnte nicht kopiert werden.",
 	"copied": "ID erfolgreich kopiert",
 	"delete": "Löschen"
 }

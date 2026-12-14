@@ -1,5 +1,6 @@
 import { differenceInDays, differenceInHours, parseISO } from 'date-fns'
 import { MapProvider, Marker } from 'react-map-gl/maplibre'
+import { DeviceHeader } from '~/components/device/device-header'
 import { NavBar } from '~/components/nav-bar'
 import { Badge } from '~/components/ui/badge'
 import {
@@ -103,12 +104,10 @@ export default function DeviceDashboard() {
 			<div className="grid grid-cols-1 gap-4 lg:h-[85vh] lg:grid-cols-4">
 				<Card className="min-w-0 lg:col-span-1 lg:overflow-y-auto dark:border-[#ffffff] dark:bg-black">
 					<CardHeader className="space-y-0 p-4 pb-0">
-						<CardTitle className="truncate text-[18px]" title={deviceData.name}>
-							{deviceData.name}
-						</CardTitle>
-						<CardDescription className="break-all">
-							{deviceData._id}
-						</CardDescription>
+						<DeviceHeader
+							device={{ id: deviceData._id, name: deviceData.name }}
+							compact
+						/>
 					</CardHeader>
 					<CardContent className="space-y-4 p-4">
 						{/* properties */}

@@ -61,6 +61,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { useToast } from '../ui/use-toast'
 import EntryLogs from './entry-logs'
 import { useGlobalCompareMode } from './useGlobalCompareMode'
+import { DeviceHeader } from '~/components/device/device-header'
 import { type SensorWithLatestMeasurement } from '~/db/schema'
 import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard'
 import { getArchiveLink } from '~/lib/archive-link'
@@ -211,6 +212,7 @@ export default function DeviceDetailBox() {
 					onDrag={handleDrag}
 					bounds="#osem"
 					handle="#deviceDetailBoxTop"
+					cancel="button"
 					disabled={!isBrowser && !isTablet}
 				>
 					<div
@@ -225,23 +227,25 @@ export default function DeviceDetailBox() {
 						>
 							<div
 								id="deviceDetailBoxTop"
-								className="flex w-full cursor-move items-center gap-3 py-2"
+								className="flex w-full cursor-move flex-wrap items-start gap-2 py-2"
 							>
 								<div
 									className={
 										data.device.status === 'active'
-											? 'bg-light-green h-4 w-4 rounded-full'
-											: 'h-4 w-4 rounded-full bg-red-500'
+											? 'bg-light-green mt-2 size-3 shrink-0 rounded-full'
+											: 'mt-2 size-3 shrink-0 rounded-full bg-red-500'
 									}
 								></div>
-								<div className="min-w-0 flex-1 truncate text-center text-xl text-zinc-600 dark:dark:text-zinc-100">
-									{data.device.name}
-								</div>
+								<DeviceHeader
+									device={data.device}
+									compact
+									className="grow basis-[calc(100%-1.25rem)] sm:basis-0"
+								/>
 								<Button
 									type="button"
 									variant="ghost"
 									size="icon"
-									className="h-8 w-8 p-0"
+									className="ml-auto h-8 w-8 p-0 sm:ml-0"
 									onClick={handleCopyDeviceUrl}
 									aria-label={t('copy_device_link')}
 									title={t('copy_device_link')}
@@ -705,17 +709,20 @@ export default function DeviceDetailBox() {
 				</Alert>
 			)}
 			{!open && (
-				<div
-					onClick={() => {
-						setOpen(true)
-					}}
-					className="absolute bottom-2.5 left-4 flex cursor-pointer rounded-xl border border-gray-100 bg-white shadow-lg transition-colors duration-300 ease-in-out hover:brightness-90 sm:bottom-7.5 sm:left-2.5 dark:bg-zinc-800 dark:text-zinc-200 dark:opacity-90"
-				>
+				<div className="absolute bottom-2.5 left-4 flex max-w-[calc(100vw-2rem)] items-start gap-2 rounded-xl border border-gray-100 bg-white px-3 py-2 shadow-lg sm:bottom-7.5 sm:left-2.5 sm:max-w-sm dark:bg-zinc-800 dark:text-zinc-200 dark:opacity-90">
+					<DeviceHeader device={data.device} compact />
 					<Tooltip>
 						<TooltipTrigger asChild>
-							<div className="px-4 py-2">
-								<ChevronUp />
-							</div>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								className="shrink-0"
+								aria-label={t('open_device_details')}
+								onClick={() => setOpen(true)}
+							>
+								<ChevronUp aria-hidden="true" />
+							</Button>
 						</TooltipTrigger>
 						<TooltipContent>
 							<p>{t('open_device_details')}</p>
