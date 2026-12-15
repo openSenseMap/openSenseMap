@@ -4,6 +4,7 @@ import {
 	sql,
 	desc,
 	ilike,
+	inArray,
 	arrayContains,
 	and,
 	between,
@@ -1033,12 +1034,13 @@ interface BuildWhereClauseOptions {
 	near?: [number, number] // [lat, lng]
 	maxDistance?: number
 	grouptag?: string[]
-	exposure?: string[]
+	exposure?: NonNullable<Device['exposure']>[]
 	model?: string[]
 }
 
 export interface FindDevicesOptions extends BuildWhereClauseOptions {
 	minimal?: string | boolean
+	full?: boolean
 	limit?: number
 	format?: 'json' | 'geojson'
 }
@@ -1060,6 +1062,7 @@ const buildWhereClause = function buildWhereClause(
 		near,
 		maxDistance,
 		grouptag,
+		exposure,
 	} = opts
 	const clause = []
 	const columns = {}
@@ -1078,12 +1081,9 @@ const buildWhereClause = function buildWhereClause(
 		}
 	}
 
-	// simple string parameters
-	// for (const param of ['exposure', 'model'] as const) {
-	// 	if (opts[param]) {
-	// 	  clause.push(inArray(device[param], opts[param]!));
-	// 	}
-	// }
+	if (exposure?.length) {
+		clause.push(inArray(device.exposure, exposure))
+	}
 
 	if (grouptag) {
 		clause.push(arrayContains(device.tags, grouptag))
@@ -1170,7 +1170,7 @@ export async function findDevices(
 	columns: Record<string, any> = {},
 	relations: Record<string, any> = {},
 ) {
-	const { minimal, limit } = opts
+	const { minimal, full, limit } = opts
 	const { includeColumns, whereClause } = buildWhereClause(opts)
 	columns = minimal ? MINIMAL_COLUMNS : { ...DEFAULT_COLUMNS, ...columns }
 	relations = {
@@ -1184,7 +1184,23 @@ export async function findDevices(
 				'height_above_sea_level',
 			),
 		},
-		...(Object.keys(relations).length !== 0 && { with: relations }),
+		with: {
+			...relations,
+			...(full &&
+				!minimal && {
+					sensors: {
+						...(relations.sensors as object | undefined),
+						columns: {
+							id: true,
+							title: true,
+							unit: true,
+							sensorType: true,
+							icon: true,
+							lastMeasurement: true,
+						} as const,
+					},
+				}),
+		},
 		...(Object.keys(whereClause).length !== 0 && {
 			where: (_, { and }) => and(...whereClause),
 		}),

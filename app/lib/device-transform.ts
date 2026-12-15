@@ -130,24 +130,31 @@ export function transformDeviceToApiFormat(
 		],
 		integrations: { mqtt: { enabled: false } },
 		access_token: apiKey,
-		sensors:
-			sensors?.map((sensor) => ({
-				_id: sensor.id,
-				title: sensor.title,
-				unit: sensor.unit,
-				sensorType: sensor.sensorType,
-				icon: sensor.icon,
-				lastMeasurement: sensor.lastMeasurement
-					? {
-							createdAt: sensor.lastMeasurement.createdAt,
-							// Convert number to string to match API specification
-							value:
-								typeof sensor.lastMeasurement.value === 'number'
-									? String(sensor.lastMeasurement.value)
-									: sensor.lastMeasurement.value,
-						}
-					: null,
-			})) || [],
+		sensors: sensors?.map(transformSensorToApiFormat) || [],
+	}
+}
+
+export function transformSensorToApiFormat(
+	sensor: Pick<
+		Sensor,
+		'id' | 'title' | 'unit' | 'sensorType' | 'icon' | 'lastMeasurement'
+	>,
+) {
+	return {
+		_id: sensor.id,
+		title: sensor.title,
+		unit: sensor.unit,
+		sensorType: sensor.sensorType,
+		icon: sensor.icon,
+		lastMeasurement: sensor.lastMeasurement
+			? {
+					createdAt: sensor.lastMeasurement.createdAt,
+					value:
+						typeof sensor.lastMeasurement.value === 'number'
+							? String(sensor.lastMeasurement.value)
+							: sensor.lastMeasurement.value,
+				}
+			: null,
 	}
 }
 

@@ -224,12 +224,25 @@ const handleSketch = async (
 		return StandardResponse.badRequest('Invalid device id specified')
 	}
 
+	const sdsSerialPort =
+		formEntries.sdsSerialPort ?? formEntries.serialPort ?? formEntries.port
+	if (
+		sdsSerialPort !== undefined &&
+		sdsSerialPort !== 'Serial1' &&
+		sdsSerialPort !== 'Serial2'
+	) {
+		return StandardResponse.badRequest('Invalid SDS011 serial port')
+	}
+
 	const box = await getDevice({ id: deviceId })
 	if (!box) {
 		return StandardResponse.notFound('Device not found')
 	}
 
-	const boxForSketch = buildBoxForSketch(box, formEntries)
+	const boxForSketch = buildBoxForSketch(box, {
+		...formEntries,
+		sdsSerialPort: sdsSerialPort ?? 'Serial1',
+	})
 	const templateSketcher = await loadSketchTemplater()
 	const sketch = templateSketcher.generateSketch(boxForSketch, { encoding: '' })
 	return new Response(sketch, {

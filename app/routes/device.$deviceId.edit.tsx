@@ -8,12 +8,12 @@ import {
 	FileText,
 	Sheet,
 	Cpu,
-	ArrowLeft,
 	NotepadText,
 } from 'lucide-react'
 import { useState } from 'react'
 import { redirect, Link, Outlet } from 'react-router'
 import { type Route } from './+types/device.$deviceId.edit'
+import { BackToDashboardLink } from '~/components/back-to-dashboard-link'
 import { EditDeviceSidebarNav } from '~/components/mydevices/edit-device/edit-device-sidebar-nav'
 import { NavBar } from '~/components/nav-bar'
 import { Separator } from '~/components/ui/separator'
@@ -151,12 +151,7 @@ export default function EditBox({
 			</div>
 
 			<div className="flex flex-col items-start gap-2 rounded sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-				<div className="min-w-0">
-					<ArrowLeft className="mr-2 inline h-5 w-5" />
-					<Link to="/profile/me" prefetch="intent">
-						{t('back_to_dashboard')}
-					</Link>
-				</div>
+				<BackToDashboardLink />
 				{deviceId && (
 					<Link
 						to={`/explore/${deviceId}`}

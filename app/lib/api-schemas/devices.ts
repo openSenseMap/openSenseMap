@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { ApiDeviceModelZodSchema } from '~/lib/device-enums'
+import {
+	ApiDeviceModelZodSchema,
+	DeviceExposureZodEnum,
+} from '~/lib/device-enums'
 import { getSensorTemplateValidationError } from '~/lib/model-definitions'
 import { ElevationLookupConsentSchema } from '~/lib/openapi/schemas/consent'
 import {
@@ -114,14 +117,19 @@ export const DevicesQuerySchema = z.object({
 	full: z
 		.enum(['true', 'false'])
 		.default('false')
-		.transform((v) => v === 'true'),
+		.transform((v) => v === 'true')
+		.meta({ description: 'Include sensors and their latest measurements.' }),
 	limit: z
 		.string()
 		.default('5')
 		.transform((val) => parseInt(val, 10))
 		.refine((val) => !isNaN(val), { message: 'Limit must be a number' })
 		.refine((val) => val >= 1, { message: 'Limit must be at least 1' })
-		.refine((val) => val <= 20, { message: 'Limit must not exceed 20' }),
+		.refine((val) => val <= 20, { message: 'Limit must not exceed 20' })
+		.meta({
+			description:
+				'Maximum results. A full bounding-box request without a name search returns all matches when no limit is supplied.',
+		}),
 
 	name: z.string().optional(),
 	date: z
@@ -166,7 +174,8 @@ export const DevicesQuerySchema = z.object({
 		.optional(),
 	exposure: z
 		.string()
-		.transform((v) => [v])
+		.transform((v) => v.split(',').map((value) => value.trim()))
+		.pipe(z.array(DeviceExposureZodEnum))
 		.optional(),
 
 	near: z

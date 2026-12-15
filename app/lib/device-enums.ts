@@ -9,7 +9,7 @@ export const DEVICE_EXPOSURE_VALUES = [
 
 export const DEVICE_STATUS_VALUES = ['active', 'inactive', 'old'] as const
 
-export const PERSISTED_DEVICE_MODEL_VALUES = [
+const REGISTRATION_DEVICE_MODEL_VALUES = [
 	'homeV2Lora',
 	'homeV2Ethernet',
 	'homeV2Wifi',
@@ -28,11 +28,31 @@ export const PERSISTED_DEVICE_MODEL_VALUES = [
 	'custom',
 ] as const
 
+export const LEGACY_DEVICE_MODEL_VALUES = [
+	'homeV2EthernetFeinstaub',
+	'homeV2WifiFeinstaub',
+	'luftdaten_pms1003',
+	'luftdaten_pms1003_bme280',
+	'luftdaten_pms3003',
+	'luftdaten_pms3003_bme280',
+	'luftdaten_pms5003',
+	'luftdaten_pms5003_bme280',
+	'luftdaten_pms7003',
+	'luftdaten_pms7003_bme280',
+	'luftdaten_sps30_bme280',
+	'luftdaten_sps30_sht3x',
+] as const
+
+export const PERSISTED_DEVICE_MODEL_VALUES = [
+	...REGISTRATION_DEVICE_MODEL_VALUES,
+	...LEGACY_DEVICE_MODEL_VALUES,
+] as const
+
 /** Backward-compatible name for the persisted database model values. */
 export const DEVICE_MODEL_VALUES = PERSISTED_DEVICE_MODEL_VALUES
 
 export const API_DEVICE_MODEL_VALUES = [
-	...PERSISTED_DEVICE_MODEL_VALUES,
+	...REGISTRATION_DEVICE_MODEL_VALUES,
 	'sensor.community',
 ] as const
 

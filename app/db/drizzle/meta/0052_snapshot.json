@@ -1,5 +1,5 @@
 {
-  "id": "e70776a0-d56c-4a6b-bd5a-917ac46ca0cb",
+  "id": "93ed24f2-dfda-442c-a20c-33eae67e3fe1",
   "prevId": "ea002d5f-1b12-450b-b8b3-11880fa58e24",
   "version": "7",
   "dialect": "postgresql",
@@ -189,21 +189,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "device_schema_version_id_idx": {
-          "name": "device_schema_version_id_idx",
-          "columns": [
-            {
-              "expression": "device_schema_version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -230,7 +215,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
+          "onDelete": "set null",
           "onUpdate": "cascade"
         }
       },
@@ -357,7 +342,7 @@
           "name": "owner_user_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "visibility": {
           "name": "visibility",
@@ -366,12 +351,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'private'"
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -437,7 +416,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "cascade",
           "onUpdate": "cascade"
         }
       },
@@ -499,7 +478,7 @@
           "name": "created_by_user_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -589,7 +568,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -1800,7 +1779,19 @@
         "hackair_home_v2",
         "senseBox:Edu",
         "luftdaten.info",
-        "custom"
+        "custom",
+        "homeV2EthernetFeinstaub",
+        "homeV2WifiFeinstaub",
+        "luftdaten_pms1003",
+        "luftdaten_pms1003_bme280",
+        "luftdaten_pms3003",
+        "luftdaten_pms3003_bme280",
+        "luftdaten_pms5003",
+        "luftdaten_pms5003_bme280",
+        "luftdaten_pms7003",
+        "luftdaten_pms7003_bme280",
+        "luftdaten_sps30_bme280",
+        "luftdaten_sps30_sht3x"
       ]
     },
     "public.status": {

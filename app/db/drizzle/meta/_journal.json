@@ -369,8 +369,15 @@
     {
       "idx": 52,
       "version": "7",
-      "when": 1797326628665,
-      "tag": "0052_device_schema_lifecycle",
+      "when": 1796990349640,
+      "tag": "0052_restore_legacy_device_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797329190922,
+      "tag": "0053_device_schema_lifecycle",
       "breakpoints": true
     }
   ]
