@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { redirect } from 'react-router'
 import { type Route } from './+types/device.$deviceId.edit.script'
@@ -38,52 +38,66 @@ export async function action() {
 export default function EditBoxSensors({
 	loaderData: { deviceData, ghUrl },
 }: Route.ComponentProps) {
-	const [sketch, setSketch] = useState<string>('')
+	const [revision, setRevision] = useState(0)
 	const [isCompiling, setIsCompiling] = useState(false)
 	const { t } = useTranslation('script')
 	const formRef = useRef<HTMLFormElement>(null)
-	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-	const model = deviceData?.model
+	const { id: deviceId, apiKey, model } = deviceData ?? {}
+	const generation = useMemo(
+		() => ({ deviceId, apiKey, model, revision }),
+		[deviceId, apiKey, model, revision],
+	)
+	const [generated, setGenerated] = useState<{
+		generation: typeof generation
+		text: string
+	}>()
+	// Invalidate the preview and Compile immediately, before the next request starts.
+	const sketch = generated?.generation === generation ? generated.text : ''
 	const isWifi = model === 'homeV2Wifi' || model === 'homeV2WifiFeinstaub'
 	const isEthernet =
 		model === 'homeV2Ethernet' || model === 'homeV2EthernetFeinstaub'
 
-	const generateSketch = useCallback(async () => {
-		if (!deviceData?.id || !formRef.current) return
-		const formData = new FormData(formRef.current)
-		const enableDebug = (formData.get('enable_debug') !== null).toString()
-		const displayEnabled = (formData.get('display_enabled') !== null).toString()
-
-		const params = new URLSearchParams()
-		for (const [key, value] of formData.entries()) {
-			if (typeof value === 'string') params.append(key, value)
-		}
-		params.set('enable_debug', enableDebug)
-		params.set('display_enabled', displayEnabled)
-		if (deviceData.apiKey) params.set('access_token', deviceData.apiKey)
-
-		const response = await fetch(
-			`/api/boxes/${deviceData.id}/script?${params.toString()}`,
-			{ method: 'GET' },
-		)
-		if (!response.ok) return
-		const text = await response.text()
-		setSketch(text)
-	}, [deviceData?.id, deviceData?.apiKey])
-
-	const handleFormChange = useCallback(() => {
-		if (debounceRef.current) clearTimeout(debounceRef.current)
-		debounceRef.current = setTimeout(() => {
-			void generateSketch()
-		}, 300)
-	}, [generateSketch])
-
 	useEffect(() => {
-		void generateSketch()
-		return () => {
-			if (debounceRef.current) clearTimeout(debounceRef.current)
+		let stale = false
+		async function generateSketch() {
+			if (!generation.deviceId || !formRef.current) return
+			const formData = new FormData(formRef.current)
+			const enableDebug = (formData.get('enable_debug') !== null).toString()
+			const displayEnabled = (
+				formData.get('display_enabled') !== null
+			).toString()
+
+			const params = new URLSearchParams()
+			for (const [key, value] of formData.entries()) {
+				if (typeof value === 'string') params.append(key, value)
+			}
+			params.set('enable_debug', enableDebug)
+			params.set('display_enabled', displayEnabled)
+			if (generation.apiKey) params.set('access_token', generation.apiKey)
+
+			const response = await fetch(
+				`/api/boxes/${generation.deviceId}/script?${params.toString()}`,
+				{ method: 'GET' },
+			)
+			if (stale || !response.ok) return
+			const text = await response.text()
+			if (!stale) setGenerated({ generation, text })
 		}
-	}, [generateSketch])
+
+		const requestSketch = () => {
+			void generateSketch().catch(() => {
+				if (!stale) console.warn('Sketch generation failed')
+			})
+		}
+		let timer: ReturnType<typeof setTimeout> | undefined
+		if (generation.revision === 0) requestSketch()
+		else timer = setTimeout(requestSketch, 300)
+
+		return () => {
+			stale = true
+			clearTimeout(timer)
+		}
+	}, [generation])
 
 	const handleCompile = async () => {
 		if (!sketch || !deviceData?.id) return
@@ -135,7 +149,11 @@ export default function EditBoxSensors({
 						</div>
 					) : (
 						<>
-							<form ref={formRef} noValidate onChange={handleFormChange}>
+							<form
+								ref={formRef}
+								noValidate
+								onChange={() => setRevision((value) => value + 1)}
+							>
 								<div>
 									<div className="mt-2 flex justify-between">
 										<div>
