@@ -43,7 +43,7 @@ export default function MapLegend({
 
 	return (
 		<Card
-			className={`absolute w-40 ${positionClasses[position]} bg-opacity-90 rounded-lg bg-white p-2 shadow-md`}
+			className={`absolute w-40 ${positionClasses[position]} bg-opacity-90 rounded-lg bg-white p-2 shadow-md max-lg:z-50 max-lg:max-w-[calc(100%-1rem)] max-lg:py-1`}
 		>
 			<div className="flex items-center justify-between">
 				<h3 className="text-sm font-semibold">Trips</h3>
@@ -73,7 +73,7 @@ export default function MapLegend({
 				</Tooltip>
 			</div>
 			{showOriginalColors && (
-				<ul className="flex flex-wrap gap-2">
+				<ul className="flex flex-wrap gap-2 max-lg:gap-1.5">
 					{uniqueColors.map((item, index) => (
 						<li
 							key={index}
