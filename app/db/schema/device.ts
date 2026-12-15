@@ -72,12 +72,15 @@ export const device = pgTable(
 		deviceSchemaVersionId: text('device_schema_version_id').references(
 			() => deviceSchemaVersion.id,
 			{
-				onDelete: 'set null',
+				onDelete: 'restrict',
 				onUpdate: 'cascade',
 			},
 		),
 	},
-	(table) => [index('archived_at_idx').on(table.archivedAt)],
+	(table) => [
+		index('archived_at_idx').on(table.archivedAt),
+		index('device_schema_version_id_idx').on(table.deviceSchemaVersionId),
+	],
 )
 
 // Many-to-many relation between device - location

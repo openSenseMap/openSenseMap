@@ -47,6 +47,7 @@ import { prepareSensorDefinitionEdit } from '~/lib/sensor-routing'
 import { logServerWarning } from '~/lib/sentry.server'
 import {
 	createOrReusePrivateDeviceSchemaVersionFromUpload,
+	DeviceSchemaUnavailableError,
 	getVisibleDeviceSchemaVersionForCreation,
 } from './device-schema.server'
 import { calculatedDeviceHeightAboveSeaLevel } from './device-height'
@@ -1303,7 +1304,7 @@ export async function createDevice(deviceData: any, userId: string) {
 					)
 
 				if (!storedDeviceSchemaVersion) {
-					throw new Error('Device schema version not found.')
+					throw new DeviceSchemaUnavailableError()
 				}
 
 				sensorsToAdd = storedDeviceSchemaVersion.content.sensors
@@ -1467,6 +1468,7 @@ export async function createDevice(deviceData: any, userId: string) {
 
 		return newDevice
 	} catch (error) {
+		if (error instanceof DeviceSchemaUnavailableError) throw error
 		console.error('Error creating device with sensors:', error)
 		throw new Error(
 			`Failed to create device and its sensors: ${error instanceof Error ? error.message : String(error)}`,

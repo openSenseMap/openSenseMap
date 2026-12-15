@@ -1,6 +1,6 @@
-import { and, desc, eq, ilike, ne, or, sql } from 'drizzle-orm'
-import { drizzleClient } from '~/db.server'
-import { deviceSchema, deviceSchemaVersion } from '~/db/schema'
+import { and, desc, eq, ilike, isNull, ne, or, sql } from 'drizzle-orm'
+import { type DatabaseTransaction, drizzleClient } from '~/db.server'
+import { device, deviceSchema, deviceSchemaVersion } from '~/db/schema'
 import {
 	uploadedDeviceSchemaV1,
 	type UploadedDeviceSchemaV1,
@@ -21,8 +21,30 @@ export type StoredDeviceSchemaVersion = {
 	schemaName: string
 }
 
+export class DeviceSchemaUnavailableError extends Error {
+	constructor() {
+		super('This schema version is no longer available for new devices.')
+	}
+}
+
+function selectableVersion(userId?: string | null) {
+	return and(
+		isNull(deviceSchema.archivedAt),
+		eq(deviceSchemaVersion.status, 'current'),
+		or(
+			eq(deviceSchema.visibility, 'public'),
+			userId ? eq(deviceSchema.ownerUserId, userId) : undefined,
+		),
+	)
+}
+
+const versionIsLinked = sql<boolean>`exists (
+	select 1 from ${device}
+	where ${device.deviceSchemaVersionId} = ${deviceSchemaVersion.id}
+)`
+
 export async function createOrReusePrivateDeviceSchemaVersionFromUpload(
-	tx: any,
+	tx: DatabaseTransaction,
 	userId: string,
 	input: unknown,
 ): Promise<StoredDeviceSchemaVersion> {
@@ -31,6 +53,8 @@ export async function createOrReusePrivateDeviceSchemaVersionFromUpload(
 
 	const [existingVersion] = await tx
 		.select({
+			archivedAt: deviceSchema.archivedAt,
+			status: deviceSchemaVersion.status,
 			id: deviceSchemaVersion.id,
 			deviceSchemaId: deviceSchemaVersion.deviceSchemaId,
 			version: deviceSchemaVersion.version,
@@ -40,9 +64,9 @@ export async function createOrReusePrivateDeviceSchemaVersionFromUpload(
 			schemaSlug: deviceSchema.slug,
 			schemaName: deviceSchema.name,
 		})
-		.from(deviceSchemaVersion)
+		.from(deviceSchema)
 		.innerJoin(
-			deviceSchema,
+			deviceSchemaVersion,
 			eq(deviceSchema.id, deviceSchemaVersion.deviceSchemaId),
 		)
 		.where(
@@ -52,8 +76,14 @@ export async function createOrReusePrivateDeviceSchemaVersionFromUpload(
 			),
 		)
 		.limit(1)
+		.for('share')
 
-	if (existingVersion) return existingVersion
+	if (existingVersion) {
+		if (existingVersion.archivedAt || existingVersion.status !== 'current') {
+			throw new DeviceSchemaUnavailableError()
+		}
+		return existingVersion
+	}
 
 	const slugBase = slugifyDeviceSchemaName(parsedSchema.name)
 	const slug = `${slugBase}-${hash.slice(0, 8)}`
@@ -122,13 +152,7 @@ export async function getPublicDeviceSchemasForUser(userId: string) {
 			deviceSchemaVersion,
 			eq(deviceSchemaVersion.deviceSchemaId, deviceSchema.id),
 		)
-		.where(
-			and(
-				eq(deviceSchema.ownerUserId, userId),
-				eq(deviceSchema.visibility, 'public'),
-				eq(deviceSchemaVersion.status, 'current'),
-			),
-		)
+		.where(and(eq(deviceSchema.ownerUserId, userId), selectableVersion()))
 		.orderBy(desc(deviceSchemaVersion.publishedAt))
 }
 
@@ -138,12 +162,6 @@ export async function getVisibleDeviceSchemaVersions(options: {
 	limit?: number
 }) {
 	const { userId, query, limit = 20 } = options
-	const visibilityClause = userId
-		? or(
-				eq(deviceSchema.visibility, 'public'),
-				eq(deviceSchema.ownerUserId, userId),
-			)
-		: eq(deviceSchema.visibility, 'public')
 	const searchClause = query?.trim()
 		? or(
 				ilike(deviceSchema.name, `%${query.trim()}%`),
@@ -173,19 +191,13 @@ export async function getVisibleDeviceSchemaVersions(options: {
 			deviceSchemaVersion,
 			eq(deviceSchemaVersion.deviceSchemaId, deviceSchema.id),
 		)
-		.where(
-			and(
-				visibilityClause,
-				eq(deviceSchemaVersion.status, 'current'),
-				searchClause,
-			),
-		)
+		.where(and(selectableVersion(userId), searchClause))
 		.orderBy(desc(deviceSchemaVersion.publishedAt))
 		.limit(limit)
 }
 
 export async function getVisibleDeviceSchemaVersionForCreation(
-	tx: any,
+	tx: DatabaseTransaction,
 	userId: string,
 	versionId: string,
 ): Promise<StoredDeviceSchemaVersion | undefined> {
@@ -200,24 +212,44 @@ export async function getVisibleDeviceSchemaVersionForCreation(
 			schemaSlug: deviceSchema.slug,
 			schemaName: deviceSchema.name,
 		})
-		.from(deviceSchemaVersion)
+		.from(deviceSchema)
+		.innerJoin(
+			deviceSchemaVersion,
+			eq(deviceSchema.id, deviceSchemaVersion.deviceSchemaId),
+		)
+		.where(
+			and(eq(deviceSchemaVersion.id, versionId), selectableVersion(userId)),
+		)
+		.limit(1)
+		// Keep the schema and version eligible until the device insert commits.
+		.for('share')
+
+	return schemaVersion
+}
+
+// A linked device keeps its exact version even after archival, a visibility
+// change, or the publication of a newer version.
+export async function getLinkedDeviceSchemaVersion(
+	deviceId: string,
+	userId: string,
+) {
+	const [linked] = await drizzleClient
+		.select({
+			name: deviceSchema.name,
+			version: deviceSchemaVersion.version,
+			content: deviceSchemaVersion.content,
+		})
+		.from(device)
+		.innerJoin(
+			deviceSchemaVersion,
+			eq(device.deviceSchemaVersionId, deviceSchemaVersion.id),
+		)
 		.innerJoin(
 			deviceSchema,
 			eq(deviceSchema.id, deviceSchemaVersion.deviceSchemaId),
 		)
-		.where(
-			and(
-				eq(deviceSchemaVersion.id, versionId),
-				eq(deviceSchemaVersion.status, 'current'),
-				or(
-					eq(deviceSchema.visibility, 'public'),
-					eq(deviceSchema.ownerUserId, userId),
-				),
-			),
-		)
-		.limit(1)
-
-	return schemaVersion
+		.where(and(eq(device.id, deviceId), eq(device.userId, userId)))
+	return linked
 }
 
 export async function getOwnedDeviceSchemasWithVersions(userId: string) {
@@ -229,6 +261,8 @@ export async function getOwnedDeviceSchemasWithVersions(userId: string) {
 			description: deviceSchema.description,
 			tags: deviceSchema.tags,
 			visibility: deviceSchema.visibility,
+			archivedAt: deviceSchema.archivedAt,
+			inUse: versionIsLinked,
 			createdAt: deviceSchema.createdAt,
 			updatedAt: deviceSchema.updatedAt,
 			versionId: deviceSchemaVersion.id,
@@ -258,6 +292,8 @@ export async function getOwnedDeviceSchemasWithVersions(userId: string) {
 			description: string | null
 			tags: string[] | null
 			visibility: 'private' | 'public'
+			archivedAt: Date | null
+			inUse: boolean
 			createdAt: Date
 			updatedAt: Date
 			versions: Array<{
@@ -282,11 +318,14 @@ export async function getOwnedDeviceSchemasWithVersions(userId: string) {
 			description: row.description,
 			tags: row.tags,
 			visibility: row.visibility,
+			archivedAt: row.archivedAt,
+			inUse: false,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 			versions: [],
 		}
 
+		schema.inUse ||= row.inUse
 		schema.versions.push({
 			id: row.versionId,
 			version: row.version,
@@ -303,6 +342,53 @@ export async function getOwnedDeviceSchemasWithVersions(userId: string) {
 	}
 
 	return Array.from(grouped.values())
+}
+
+export async function setDeviceSchemaArchived(
+	userId: string,
+	schemaId: string,
+	archived: boolean,
+) {
+	const [updated] = await drizzleClient
+		.update(deviceSchema)
+		.set({ archivedAt: archived ? sql`NOW()` : null, updatedAt: sql`NOW()` })
+		.where(
+			and(eq(deviceSchema.id, schemaId), eq(deviceSchema.ownerUserId, userId)),
+		)
+		.returning({ id: deviceSchema.id })
+	return updated
+}
+
+export async function deleteOwnedDeviceSchema(
+	userId: string,
+	schemaId: string,
+) {
+	return drizzleClient.transaction(async (tx) => {
+		// Serialize deletion with both attachment paths and version publication.
+		const [owned] = await tx
+			.select({ id: deviceSchema.id })
+			.from(deviceSchema)
+			.where(
+				and(
+					eq(deviceSchema.id, schemaId),
+					eq(deviceSchema.ownerUserId, userId),
+				),
+			)
+			.for('update')
+		if (!owned) return 'not_found'
+
+		const [linked] = await tx
+			.select({ id: deviceSchemaVersion.id })
+			.from(deviceSchemaVersion)
+			.where(
+				and(eq(deviceSchemaVersion.deviceSchemaId, schemaId), versionIsLinked),
+			)
+			.limit(1)
+		if (linked) return 'in_use'
+
+		await tx.delete(deviceSchema).where(eq(deviceSchema.id, owned.id))
+		return 'deleted'
+	})
 }
 
 export async function createCurrentDeviceSchemaVersion(
@@ -324,9 +410,11 @@ export async function createCurrentDeviceSchemaVersion(
 				and(
 					eq(deviceSchema.id, schemaId),
 					eq(deviceSchema.ownerUserId, userId),
+					isNull(deviceSchema.archivedAt),
 				),
 			)
 			.limit(1)
+			.for('update')
 
 		if (!ownedSchema) {
 			throw new Error('Device schema not found.')
@@ -429,7 +517,11 @@ export async function updateDeviceSchemaVisibility(
 		.update(deviceSchema)
 		.set({ visibility })
 		.where(
-			and(eq(deviceSchema.id, schemaId), eq(deviceSchema.ownerUserId, userId)),
+			and(
+				eq(deviceSchema.id, schemaId),
+				eq(deviceSchema.ownerUserId, userId),
+				isNull(deviceSchema.archivedAt),
+			),
 		)
 		.returning()
 
@@ -438,9 +530,7 @@ export async function updateDeviceSchemaVisibility(
 
 /**
  * Loads a schema version for places where schema content may be shared outside
- * the owner-only settings view. Anonymous users only see public current
- * versions; signed-in owners may also access their own private or deprecated
- * versions.
+ * the owner-only settings view. Owners can still download their full history.
  */
 export async function getSharedDeviceSchemaVersion(
 	versionId: string,
@@ -462,18 +552,10 @@ export async function getSharedDeviceSchemaVersion(
 		.where(
 			and(
 				eq(deviceSchemaVersion.id, versionId),
-				userId
-					? or(
-							and(
-								eq(deviceSchema.visibility, 'public'),
-								eq(deviceSchemaVersion.status, 'current'),
-							),
-							eq(deviceSchema.ownerUserId, userId),
-						)
-					: and(
-							eq(deviceSchema.visibility, 'public'),
-							eq(deviceSchemaVersion.status, 'current'),
-						),
+				or(
+					selectableVersion(),
+					userId ? eq(deviceSchema.ownerUserId, userId) : undefined,
+				),
 			),
 		)
 		.limit(1)

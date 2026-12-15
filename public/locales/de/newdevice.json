@@ -156,6 +156,7 @@
 	"elevation_source": "Quelle der Höhendaten",
 	"device_creation_error": "Gerät konnte nicht erstellt werden",
 	"invalid_device_form": "Die übermittelten Gerätedaten sind ungültig. Bitte prüfe das Formular.",
+	"device_schema_unavailable": "Diese Schemaversion ist für neue Geräte nicht mehr verfügbar. Wähle ein anderes Schema oder die aktuelle Version.",
 	"device_creation_failed": "Beim Erstellen des Geräts ist ein unerwarteter Fehler aufgetreten. Bitte versuche es erneut.",
 	"summary": "Dein Gerät in der Übersicht",
 	"summary_text": "Bitte prüfe ob alle Einstellungen richtig sind.",
