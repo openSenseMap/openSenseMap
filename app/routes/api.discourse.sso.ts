@@ -1,6 +1,10 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
 import { redirect, type LoaderFunctionArgs } from 'react-router'
 import invariant from 'tiny-invariant'
+import {
+	buildDiscourseUrl,
+	signDiscoursePayload,
+} from '~/services/discourse-service.server'
 import { getUser } from '~/services/session-service.server'
 
 invariant(
@@ -9,12 +13,6 @@ invariant(
 )
 
 const DISCOURSE_CONNECT_SECRET = process.env.DISCOURSE_CONNECT_SECRET
-
-function signPayload(payload: string) {
-	return createHmac('sha256', DISCOURSE_CONNECT_SECRET)
-		.update(payload)
-		.digest('hex')
-}
 
 function safeEqualHex(a: string, b: string) {
 	try {
@@ -29,10 +27,6 @@ function safeEqualHex(a: string, b: string) {
 function decodeDiscoursePayload(sso: string) {
 	const decoded = Buffer.from(sso, 'base64').toString('utf8')
 	return new URLSearchParams(decoded)
-}
-
-function encodeDiscoursePayload(params: URLSearchParams) {
-	return Buffer.from(params.toString(), 'utf8').toString('base64')
 }
 
 function buildAbsoluteLoginRedirect(request: Request) {
@@ -51,7 +45,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		throw new Response('Missing sso or sig', { status: 400 })
 	}
 
-	const expectedSig = signPayload(sso)
+	const expectedSig = signDiscoursePayload(sso, DISCOURSE_CONNECT_SECRET)
 	if (!safeEqualHex(sig, expectedSig)) {
 		throw new Response('Invalid DiscourseConnect signature', { status: 403 })
 	}
@@ -91,12 +85,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		outgoing.set('require_activation', 'true')
 	}
 
-	const responsePayload = encodeDiscoursePayload(outgoing)
-	const responseSig = signPayload(responsePayload)
-
-	const redirectUrl = new URL(returnSsoUrl)
-	redirectUrl.searchParams.set('sso', responsePayload)
-	redirectUrl.searchParams.set('sig', responseSig)
-
-	throw redirect(redirectUrl.toString())
+	throw redirect(
+		buildDiscourseUrl(
+			new URL(returnSsoUrl),
+			outgoing,
+			DISCOURSE_CONNECT_SECRET,
+		),
+	)
 }

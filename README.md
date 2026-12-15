@@ -55,6 +55,24 @@ You can create a copy of `.env.example`, rename it to `.env` and set the values.
 To run a local development version, adjust `OSEM_API_URL` to the one given
 above. Elevation lookup additionally requires a GPXZ API key.
 
+#### Optional forum logout
+
+To sign the current browser out of the community forum when a user clicks **Log
+out** on openSenseMap, keep the existing DiscourseConnect login settings and
+configure [DiscourseConnect provider mode](https://meta.discourse.org/t/32974).
+
+1. In Discourse, enable `enable_discourse_connect_provider`. Add the exact
+   openSenseMap host and a new random secret to
+   `discourse_connect_provider_secrets`. Keep `log_out_strict` disabled so other
+   devices stay signed in.
+2. Set `OSEM_URL` to that host (for example `map.example.org`), `DISCOURSE_URL`
+   to the forum URL and `DISCOURSE_PROVIDER_SECRET` to the new secret on the
+   server. Keep it separate from the login secret `DISCOURSE_CONNECT_SECRET`.
+
+Without these settings, logout stays local. The browser clears its openSenseMap
+session before visiting the forum. If that visit fails, the forum session may
+remain active. Automatic session expiry and API sign-out stay local.
+
 ### Setup Steps
 
 1. Clone the repo: `git clone https://github.com/openSenseMap/openSenseMap`
