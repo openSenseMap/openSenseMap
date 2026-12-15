@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
 
       - name: ⎔ Setup Vite+
-        uses: voidzero-dev/setup-vp@v1.22.0
+        uses: voidzero-dev/setup-vp@v1.22.1
         with:
           cache: true
           node-version-file: .node-version
@@ -57,7 +57,7 @@ jobs:
         run: cp .env.example .env
 
       - name: ⎔ Setup Vite+
-        uses: voidzero-dev/setup-vp@v1.22.0
+        uses: voidzero-dev/setup-vp@v1.22.1
         with:
           cache: true
           node-version-file: .node-version
