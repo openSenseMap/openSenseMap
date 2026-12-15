@@ -10,6 +10,7 @@ import { HoveredPointContext } from '~/components/map/layers/mobile/mobile-box-l
 import MobileOverviewLayer from '~/components/map/layers/mobile/mobile-overview-layer'
 import { getDevice } from '~/db/models/device.server'
 import { getSensorsWithLastMeasurement } from '~/db/models/sensor.server'
+import { deriveDeviceStatus } from '~/lib/device-transform'
 import { categorizeIntoTrips } from '~/lib/mobile-box-helper'
 import { getDeviceImageUrl } from '~/lib/s3.server'
 import { shouldRevalidateExceptRootPreferences } from '~/lib/root-preference-revalidation'
@@ -32,7 +33,7 @@ export async function loader({ params }: Route.LoaderArgs) {
 		throw new Response('Device not found', { status: 502 })
 	}
 
-	const [device, sensorsWithLastestMeasurement] = await Promise.all([
+	const [device, sensors] = await Promise.all([
 		getDevice({ id: params.deviceId, locationLimit: 1000 }),
 		getSensorsWithLastMeasurement(params.deviceId),
 	])
@@ -70,9 +71,9 @@ export async function loader({ params }: Route.LoaderArgs) {
 
 	// Combine the device data with the selected sensors and return the result as JSON + add env variable
 	const data = {
-		device,
+		device: device && { ...device, status: deriveDeviceStatus(sensors) },
 		deviceImageUrl,
-		sensors: sensorsWithLastestMeasurement,
+		sensors,
 		OSEM_API_URL: process.env.OSEM_API_URL,
 	}
 
