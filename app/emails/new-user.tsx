@@ -53,8 +53,8 @@ interface NewUserEmailProps {
 	language: 'de' | 'en'
 }
 
-const baseUrl = process.env.OSEM_URL
-	? `https://${process.env.OSEM_URL}`
+const baseUrl = process.env.OSEM_DOMAIN
+	? `https://${process.env.OSEM_DOMAIN}`
 	: 'https://opensensemap.org'
 
 export const NewUserEmail = ({
