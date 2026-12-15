@@ -34,8 +34,8 @@ RUN vp install --frozen-lockfile --prod
 
 FROM debian:bookworm-slim AS runtime
 
-# Update system and install some stuff
-RUN apt-get update && apt-get install -y --no-install-recommends dumb-init
+# Install dumb-init and the libatomic runtime required by Node.js.
+RUN apt-get update && apt-get install -y --no-install-recommends dumb-init libatomic1
 
 WORKDIR /myapp
 
