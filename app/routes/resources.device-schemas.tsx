@@ -21,7 +21,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 			formatVersion: schema.formatVersion,
 			hash: schema.hash,
 			publishedAt: schema.publishedAt,
-			isOwner: userId === schema.ownerUserId,
+			isOwner: userId != null && userId === schema.ownerUserId,
 			content: schema.content,
 		})),
 	})

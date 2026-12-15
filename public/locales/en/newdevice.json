@@ -156,6 +156,7 @@
 	"elevation_source": "Elevation source",
 	"device_creation_error": "Device could not be created",
 	"invalid_device_form": "The submitted device information is invalid. Please review the form.",
+	"device_schema_unavailable": "This schema version is no longer available for new devices. Choose another schema or its current version.",
 	"device_creation_failed": "An unexpected error occurred while creating the device. Please try again.",
 	"summary": "Your device summary",
 	"summary_text": "Please check if everything is setup correctly.",
