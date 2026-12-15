@@ -8,6 +8,8 @@
 	"open_external_link": "Externen Link öffnen",
 	"description": "Beschreibung",
 	"sensors": "Sensoren",
+	"station_details": "Stationsdetails",
+	"back_to_map": "Karte",
 	"sensor_order_hint": "Du möchtest die Reihenfolge der Sensoren ändern? Das geht in den",
 	"sensor_order_hint_link": "Sensoreinstellungen",
 	"compare_devices": "Geräte vergleichen",

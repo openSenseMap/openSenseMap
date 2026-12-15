@@ -53,6 +53,8 @@ import {
 	type FilterSpecification,
 } from 'maplibre-gl'
 import BoxMarker from '~/components/map/layers/cluster/box-marker'
+import { compactExploreQuery } from '~/components/device-detail/explore-panel'
+import { useMediaQuery } from '~/hooks/use-media-query'
 import {
 	createClusterMarker,
 	type ClusterFeature,
@@ -531,7 +533,8 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 	const clusterZoomRef = useRef<number | null>(null)
 	const navigate = useNavigate()
 	const location = useLocation()
-	const outlet = useOutlet()
+	const compact = useMediaQuery(compactExploreQuery)
+	const outlet = useOutlet(compact)
 	const [selectedPheno, setSelectedPheno] = useState<any | undefined>(undefined)
 	const [searchParams] = useSearchParams()
 	const [filteredData, setFilteredData] = useState<
@@ -1177,7 +1180,15 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 
 					{outlet && (
 						<div className="pointer-events-none absolute inset-0 z-50">
-							<div className="pointer-events-auto h-full w-full">{outlet}</div>
+							<div
+								className={
+									deviceId && compact
+										? 'h-full w-full'
+										: 'pointer-events-auto h-full w-full'
+								}
+							>
+								{outlet}
+							</div>
 						</div>
 					)}
 				</Map>

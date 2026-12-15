@@ -12,7 +12,14 @@ import {
 	type ChartOptions,
 } from 'chart.js'
 import 'chartjs-adapter-date-fns'
-import { ChartLine, Download, RefreshCcw, X } from 'lucide-react'
+import {
+	ChartLine,
+	ChevronLeft,
+	Download,
+	Ellipsis,
+	RefreshCcw,
+	X,
+} from 'lucide-react'
 import {
 	useMemo,
 	useRef,
@@ -25,22 +32,41 @@ import {
 import { Line } from 'react-chartjs-2'
 import { isBrowser, isTablet } from 'react-device-detect'
 import Draggable, { type DraggableData } from 'react-draggable'
-import { useNavigate, useNavigation, useSearchParams } from 'react-router'
-import { AggregationFilter } from '../aggregation-filter'
+import {
+	Link,
+	useLocation,
+	useNavigate,
+	useNavigation,
+	useRouteLoaderData,
+	useSearchParams,
+} from 'react-router'
+import { AggregationFilter, aggregations } from '../aggregation-filter'
 import { ClientOnly } from '../client-only'
 import { ColorPicker } from '../color-picker'
 import { DateRangeFilter } from '../daterange-filter'
 import { HoveredPointContext } from '../map/layers/mobile/mobile-box-layer'
 import Spinner from '../spinner'
+import { Button } from '../ui/button'
 import {
 	DropdownMenu,
+	DropdownMenuCheckboxItem,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuPortal,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { compactExplorePanelClass } from './explore-panel'
 import { datesHave48HourRange } from '~/lib/utils'
 import { useTranslation } from 'react-i18next'
+import { type loader as stationLoader } from '~/routes/explore.$deviceId'
 import {
 	createMeasurementChartData,
 	type MeasurementChartData,
@@ -122,6 +148,7 @@ const GraphWithZoom = ({
 }
 
 interface GraphProps {
+	compact: boolean
 	aggregation: string
 	sensors: any[]
 	startDate?: string
@@ -129,6 +156,7 @@ interface GraphProps {
 }
 
 export default function Graph({
+	compact,
 	aggregation,
 	sensors,
 	startDate,
@@ -138,6 +166,10 @@ export default function Graph({
 	const navigation = useNavigation()
 	const { t, i18n } = useTranslation('graph')
 	const navigate = useNavigate()
+	const location = useLocation()
+	const stationData = useRouteLoaderData<typeof stationLoader>(
+		'routes/explore.$deviceId',
+	)
 	const [offsetPositionX, setOffsetPositionX] = useState(0)
 	const [offsetPositionY, setOffsetPositionY] = useState(0)
 	const [connectDots, setConnectDots] = useState(false)
@@ -146,6 +178,10 @@ export default function Graph({
 		xMax: number
 	} | null>(null) // To track zoom
 	const [searchParams, setSearchParams] = useSearchParams()
+	const [visualViewport, setVisualViewport] = useState<{
+		height: number
+		bottom: number
+	}>()
 	const [colorPickerState, setColorPickerState] = useState({
 		open: false,
 		index: 0,
@@ -154,6 +190,7 @@ export default function Graph({
 	const isAggregated = aggregation !== 'raw'
 
 	const nodeRef = useRef<HTMLDivElement>(null)
+	const headingRef = useRef<HTMLHeadingElement>(null)
 	const chartRef = useRef<ChartJS<
 		'line',
 		MeasurementChartPoint[],
@@ -162,6 +199,47 @@ export default function Graph({
 	const isZoomingRef = useRef(false)
 	const lastHoveredPointRef = useRef<number | null>(hoveredPoint)
 	const previousChartInputRef = useRef({ sensors, isAggregated })
+	const primarySensor = sensors[0]
+	const stationPath = `/explore/${primarySensor.deviceId}`
+	const chartPath = `${stationPath}/${primarySensor.id}`
+	const selectedSensors = sensors.map(({ title }) => title).join(' / ')
+	const otherSensors = stationData?.sensors.filter(
+		(sensor) => sensor.id !== primarySensor.id,
+	)
+	const hasZoom =
+		currentZoom !== null && currentZoom.xMax !== 0 && currentZoom.xMin !== 0
+
+	useEffect(() => {
+		if (!compact) return
+
+		headingRef.current?.focus({ preventScroll: true })
+	}, [compact, primarySensor.id])
+
+	useEffect(() => {
+		const viewport = window.visualViewport
+		if (!compact || !viewport) return
+
+		const updateViewport = () => {
+			// A keyboard can cover part of the layout viewport without changing dvh.
+			const bottom = Math.max(
+				0,
+				window.innerHeight - viewport.offsetTop - viewport.height,
+			)
+			setVisualViewport(
+				viewport.scale === 1 && bottom > 1
+					? { height: viewport.height, bottom }
+					: undefined,
+			)
+		}
+
+		updateViewport()
+		viewport.addEventListener('resize', updateViewport)
+		viewport.addEventListener('scroll', updateViewport)
+		return () => {
+			viewport.removeEventListener('resize', updateViewport)
+			viewport.removeEventListener('scroll', updateViewport)
+		}
+	}, [compact])
 
 	useEffect(() => {
 		lastHoveredPointRef.current = hoveredPoint
@@ -263,7 +341,7 @@ export default function Graph({
 								}
 							}
 						},
-						maxTicksLimit: 8,
+						maxTicksLimit: compact ? 4 : 8,
 					},
 					grid: {
 						color:
@@ -275,7 +353,9 @@ export default function Graph({
 				y: {
 					title: {
 						display: true,
-						text: sensors[0].title + ' in ' + sensors[0].unit,
+						text: compact
+							? sensors[0].unit
+							: sensors[0].title + ' in ' + sensors[0].unit,
 					},
 					// type: 'linear',
 					display: true,
@@ -290,7 +370,11 @@ export default function Graph({
 				y1: {
 					title: {
 						display: true,
-						text: sensors[1] ? sensors[1].title + ' in ' + sensors[1].unit : '', //data.sensors[1].unit
+						text: sensors[1]
+							? compact
+								? sensors[1].unit
+								: sensors[1].title + ' in ' + sensors[1].unit
+							: '',
 					},
 					// type: 'linear',
 					display: 'auto',
@@ -337,7 +421,10 @@ export default function Graph({
 							enabled: true,
 						},
 						drag: {
-							enabled: true,
+							enabled: !compact,
+						},
+						pinch: {
+							enabled: compact,
 						},
 						mode: 'x',
 						onZoomStart: () => {
@@ -396,6 +483,7 @@ export default function Graph({
 		setHoveredPointIfChanged,
 		colorPickerState.open,
 		dateTimeFormatter,
+		compact,
 	])
 
 	function handleColorChange(newColor: string) {
@@ -505,6 +593,23 @@ export default function Graph({
 		setOffsetPositionY(data.y)
 	}
 
+	function changeAggregation(value: string) {
+		const params = new URLSearchParams(searchParams)
+		params.set('aggregation', value)
+		void navigate(
+			{
+				pathname: location.pathname,
+				search: params.toString(),
+				hash: location.hash,
+			},
+			{ replace: true, preventScrollReset: true },
+		)
+	}
+
+	function exploreLocation(pathname: string) {
+		return { pathname, search: location.search, hash: location.hash }
+	}
+
 	return (
 		<>
 			<Draggable
@@ -513,49 +618,210 @@ export default function Graph({
 				handle="#graphTop"
 				defaultPosition={{ x: offsetPositionX, y: offsetPositionY }}
 				onDrag={handleDrag}
-				disabled={!isBrowser && !isTablet}
+				disabled={compact || (!isBrowser && !isTablet)}
+				position={compact ? { x: 0, y: 0 } : undefined}
 			>
 				<div
 					ref={nodeRef}
-					className="absolute top-14 right-4 bottom-6 left-4 z-40 flex flex-col gap-2 rounded-xl bg-white px-4 pt-2 text-sm font-medium text-zinc-800 shadow-lg ring-1 shadow-zinc-800/5 ring-zinc-900/5 md:top-auto md:right-4 md:bottom-7.5 md:left-auto md:h-[35%] md:max-h-[35%] md:w-[60vw] dark:bg-zinc-800 dark:text-zinc-200 dark:opacity-95 dark:ring-white dark:backdrop-blur-xs"
+					className={
+						compact
+							? compactExplorePanelClass
+							: 'pointer-events-auto absolute top-14 right-4 bottom-6 left-4 z-40 flex flex-col gap-2 rounded-xl bg-white px-4 pt-2 text-sm font-medium text-zinc-800 shadow-lg ring-1 shadow-zinc-800/5 ring-zinc-900/5 md:top-auto md:right-4 md:bottom-7.5 md:left-auto md:h-[35%] md:max-h-[35%] md:w-[60vw] dark:bg-zinc-800 dark:text-zinc-200 dark:opacity-95 dark:ring-white dark:backdrop-blur-xs'
+					}
+					style={
+						compact && visualViewport
+							? {
+									bottom: visualViewport.bottom,
+									maxHeight: visualViewport.height,
+								}
+							: undefined
+					}
 				>
-					{navigation.state === 'loading' && (
+					{!compact && navigation.state === 'loading' && (
 						<div className="absolute inset-0 z-50 flex items-center justify-center bg-gray-100/30 backdrop-blur-[1.5px]">
 							<Spinner />
 						</div>
 					)}
-					<div
-						className="flex cursor-move items-start justify-between gap-2 px-2 pt-2"
-						id="graphTop"
-					>
-						<div className="flex grow flex-wrap items-center gap-2">
-							<DateRangeFilter />
-							<AggregationFilter />
-						</div>
-						<div className="flex h-full items-start justify-end gap-4 py-2">
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<button
-										type="button"
-										onClick={handleConnectDotsClick}
-										aria-pressed={connectDots}
-										className={`cursor-pointer rounded p-1 ${
-											connectDots ? 'bg-zinc-200 dark:bg-zinc-700' : ''
-										}`}
-									>
-										<ChartLine />
-									</button>
-								</TooltipTrigger>
+					{compact ? (
+						<>
+							<header className="flex min-h-14 shrink-0 items-center justify-between border-b px-2">
+								<Button asChild variant="ghost" className="h-11 px-2">
+									<Link to={exploreLocation(stationPath)} preventScrollReset>
+										<ChevronLeft aria-hidden="true" />
+										{t('back_to_station')}
+									</Link>
+								</Button>
+								<Button asChild variant="ghost" className="ml-auto h-11 px-2">
+									<Link to={exploreLocation('/explore')} preventScrollReset>
+										{t('back_to_map')}
+										<X aria-hidden="true" />
+									</Link>
+								</Button>
+							</header>
+							<div className="shrink-0 px-3 pt-2">
+								<h2
+									ref={headingRef}
+									tabIndex={-1}
+									className="truncate text-base font-semibold"
+								>
+									{selectedSensors}
+								</h2>
+								<div className="mt-1 flex min-w-0 items-center gap-1">
+									<DateRangeFilter compact />
+									<DropdownMenu>
+										<DropdownMenuTrigger asChild>
+											<Button
+												type="button"
+												variant="ghost"
+												size="icon"
+												className="size-11 shrink-0"
+												aria-label={t('chart_actions')}
+											>
+												<Ellipsis aria-hidden="true" />
+											</Button>
+										</DropdownMenuTrigger>
+										<DropdownMenuContent
+											align="end"
+											collisionPadding={8}
+											className="z-[60] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto overscroll-contain"
+										>
+											<DropdownMenuSub>
+												<DropdownMenuSubTrigger className="min-h-11">
+													{t('aggregation')}
+												</DropdownMenuSubTrigger>
+												<DropdownMenuPortal>
+													<DropdownMenuSubContent
+														collisionPadding={8}
+														className="z-[60] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto overscroll-contain"
+													>
+														<DropdownMenuRadioGroup
+															value={aggregation}
+															onValueChange={changeAggregation}
+														>
+															{aggregations.map(({ value, label }) => (
+																<DropdownMenuRadioItem
+																	key={value}
+																	value={value}
+																	className="min-h-11"
+																>
+																	{t(`aggregation_options.${value}`, {
+																		defaultValue: label,
+																	})}
+																</DropdownMenuRadioItem>
+															))}
+														</DropdownMenuRadioGroup>
+													</DropdownMenuSubContent>
+												</DropdownMenuPortal>
+											</DropdownMenuSub>
+											{Boolean(otherSensors?.length) && (
+												<DropdownMenuSub>
+													<DropdownMenuSubTrigger className="min-h-11">
+														{t('compare_sensors')}
+													</DropdownMenuSubTrigger>
+													<DropdownMenuPortal>
+														<DropdownMenuSubContent
+															collisionPadding={8}
+															className="z-[60] max-h-(--radix-dropdown-menu-content-available-height) max-w-[50vw] overflow-y-auto overscroll-contain"
+														>
+															<DropdownMenuRadioGroup
+																value={sensors[1]?.id ?? ''}
+																onValueChange={(id) =>
+																	void navigate(
+																		exploreLocation(
+																			id ? `${chartPath}/${id}` : chartPath,
+																		),
+																		{ replace: true, preventScrollReset: true },
+																	)
+																}
+															>
+																<DropdownMenuRadioItem
+																	value=""
+																	className="min-h-11"
+																>
+																	{t('no_comparison')}
+																</DropdownMenuRadioItem>
+																{otherSensors?.map((sensor) => (
+																	<DropdownMenuRadioItem
+																		key={sensor.id}
+																		value={sensor.id}
+																		className="min-h-11 whitespace-normal"
+																	>
+																		{sensor.title}
+																	</DropdownMenuRadioItem>
+																))}
+															</DropdownMenuRadioGroup>
+														</DropdownMenuSubContent>
+													</DropdownMenuPortal>
+												</DropdownMenuSub>
+											)}
+											<DropdownMenuCheckboxItem
+												className="min-h-11"
+												checked={connectDots}
+												onCheckedChange={handleConnectDotsClick}
+											>
+												{t('connect_points')}
+											</DropdownMenuCheckboxItem>
+											<DropdownMenuItem
+												className="min-h-11"
+												disabled={!hasZoom}
+												onSelect={handleResetZoomClick}
+											>
+												{t('reset_zoom')}
+											</DropdownMenuItem>
+											<DropdownMenuSeparator />
+											<DropdownMenuLabel>{t('download')}</DropdownMenuLabel>
+											<DropdownMenuItem
+												className="min-h-11"
+												onSelect={handlePngDownloadClick}
+											>
+												PNG
+											</DropdownMenuItem>
+											{sensors.length < 2 && (
+												<DropdownMenuItem
+													className="min-h-11"
+													onSelect={handleCsvDownloadClick}
+												>
+													CSV
+												</DropdownMenuItem>
+											)}
+										</DropdownMenuContent>
+									</DropdownMenu>
+								</div>
+							</div>
+						</>
+					) : (
+						<div
+							className="flex cursor-move items-start justify-between gap-2 px-2 pt-2"
+							id="graphTop"
+						>
+							<div className="flex grow flex-wrap items-center gap-2">
+								<DateRangeFilter />
+								<AggregationFilter />
+							</div>
+							<div className="flex h-full items-start justify-end gap-4 py-2">
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<button
+											type="button"
+											onClick={handleConnectDotsClick}
+											aria-pressed={connectDots}
+											className={`cursor-pointer rounded p-1 ${
+												connectDots ? 'bg-zinc-200 dark:bg-zinc-700' : ''
+											}`}
+										>
+											<ChartLine />
+										</button>
+									</TooltipTrigger>
 
-								<TooltipContent>
-									<p>
-										{connectDots ? t('disconnect_points') : t('connect_points')}
-									</p>
-								</TooltipContent>
-							</Tooltip>
-							{currentZoom !== null &&
-								currentZoom.xMax !== 0 &&
-								currentZoom.xMin !== 0 && (
+									<TooltipContent>
+										<p>
+											{connectDots
+												? t('disconnect_points')
+												: t('connect_points')}
+										</p>
+									</TooltipContent>
+								</Tooltip>
+								{hasZoom && (
 									<Tooltip>
 										<TooltipTrigger>
 											<RefreshCcw
@@ -569,52 +835,76 @@ export default function Graph({
 									</Tooltip>
 								)}
 
-							<DropdownMenu>
-								<DropdownMenuTrigger>
-									<Download />
-								</DropdownMenuTrigger>
-								<DropdownMenuContent>
-									<DropdownMenuItem onClick={handlePngDownloadClick}>
-										PNG
-									</DropdownMenuItem>
-									{sensors.length < 2 && (
-										<DropdownMenuItem onClick={handleCsvDownloadClick}>
-											CSV
+								<DropdownMenu>
+									<DropdownMenuTrigger>
+										<Download />
+									</DropdownMenuTrigger>
+									<DropdownMenuContent>
+										<DropdownMenuItem onClick={handlePngDownloadClick}>
+											PNG
 										</DropdownMenuItem>
-									)}
-								</DropdownMenuContent>
-							</DropdownMenu>
-							<X
-								className="cursor-pointer"
-								onClick={() => {
-									searchParams.delete('date_to')
-									searchParams.delete('date_from')
-									searchParams.delete('aggregation')
-									setSearchParams(searchParams)
-									void navigate({
-										pathname: `/explore/${sensors[0].deviceId}`,
-										search: searchParams.toString(),
-									})
-								}}
-							/>
+										{sensors.length < 2 && (
+											<DropdownMenuItem onClick={handleCsvDownloadClick}>
+												CSV
+											</DropdownMenuItem>
+										)}
+									</DropdownMenuContent>
+								</DropdownMenu>
+								<X
+									className="cursor-pointer"
+									onClick={() => {
+										searchParams.delete('date_to')
+										searchParams.delete('date_from')
+										searchParams.delete('aggregation')
+										setSearchParams(searchParams)
+										void navigate({
+											pathname: `/explore/${sensors[0].deviceId}`,
+											search: searchParams.toString(),
+										})
+									}}
+								/>
+							</div>
 						</div>
-					</div>
-					<div className="flex min-h-0 w-full flex-1 items-center justify-center">
-						{(sensors[0].data.length === 0 && sensors[1] === undefined) ||
-						(sensors[0].data.length === 0 && sensors[1].data.length === 0) ? (
-							<div>{t('no_data_in_range')}</div>
-						) : (
-							<ClientOnly fallback={<Spinner />}>
-								{() => (
-									<GraphWithZoom
-										chartData={chartData}
-										options={options}
-										chartRef={chartRef} // Pass chartRef as a prop
-										onMouseLeave={handleChartMouseLeave}
-									/>
-								)}
-							</ClientOnly>
-						)}
+					)}
+					<div
+						className={
+							compact
+								? 'relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 py-2'
+								: 'contents'
+						}
+					>
+						<div
+							className={
+								compact
+									? 'relative flex min-h-24 w-full flex-1 items-center justify-center'
+									: 'flex min-h-0 w-full flex-1 items-center justify-center'
+							}
+						>
+							{compact && navigation.state === 'loading' && (
+								<div
+									className="bg-background/60 absolute inset-0 z-10 flex items-center justify-center"
+									role="status"
+									aria-label={t('loading_chart')}
+								>
+									<Spinner />
+								</div>
+							)}
+							{(sensors[0].data.length === 0 && sensors[1] === undefined) ||
+							(sensors[0].data.length === 0 && sensors[1].data.length === 0) ? (
+								<div>{t('no_data_in_range')}</div>
+							) : (
+								<ClientOnly fallback={<Spinner />}>
+									{() => (
+										<GraphWithZoom
+											chartData={chartData}
+											options={options}
+											chartRef={chartRef} // Pass chartRef as a prop
+											onMouseLeave={handleChartMouseLeave}
+										/>
+									)}
+								</ClientOnly>
+							)}
+						</div>
 					</div>
 					{/* Overlay when the color picker is open */}
 					{colorPickerState.open && (
