@@ -119,7 +119,7 @@ export default function DeviceDetailBox({
 		exploreData?.user?.id === data.device.userId
 	const nodeRef = useRef<HTMLDivElement>(null)
 	const scrollRef = useRef<HTMLDivElement>(null)
-	const sensorLinkRef = useRef<HTMLAnchorElement | null>(null)
+	const selectedSensorIdRef = useRef<string | null>(null)
 	const stationScroll = useRef(0)
 	// state variables
 	const [open, setOpen] = useState(true)
@@ -148,16 +148,16 @@ export default function DeviceDetailBox({
 	}
 
 	useEffect(() => {
-		if (
-			!compact ||
-			showingSensor ||
-			!scrollRef.current ||
-			!sensorLinkRef.current
-		)
-			return
+		const panel = scrollRef.current
+		const sensorId = selectedSensorIdRef.current
+		if (!compact || showingSensor || !panel || !sensorId) return
 
-		scrollRef.current.scrollTop = stationScroll.current
-		sensorLinkRef.current.focus({ preventScroll: true })
+		panel.scrollTop = stationScroll.current
+		panel
+			.querySelector<HTMLAnchorElement>(
+				`a[data-sensor-id="${CSS.escape(sensorId)}"]`,
+			)
+			?.focus({ preventScroll: true })
 	}, [compact, showingSensor])
 
 	const { deviceId } = useParams() // Get the deviceId from the URL params
@@ -415,6 +415,7 @@ export default function DeviceDetailBox({
 											{sensors?.map((sensor) => (
 												<li key={sensor.id}>
 													<Link
+														data-sensor-id={sensor.id}
 														className="hover:bg-muted focus-visible:ring-ring flex min-h-12 items-center gap-2 rounded-sm py-1 focus-visible:ring-2"
 														to={{
 															pathname: `/explore/${deviceId}/${sensor.id}`,
@@ -422,10 +423,10 @@ export default function DeviceDetailBox({
 															hash: location.hash,
 														}}
 														preventScrollReset
-														onClick={(event) => {
+														onClick={() => {
 															stationScroll.current =
 																scrollRef.current?.scrollTop ?? 0
-															sensorLinkRef.current = event.currentTarget
+															selectedSensorIdRef.current = sensor.id
 														}}
 													>
 														<SensorIcon
