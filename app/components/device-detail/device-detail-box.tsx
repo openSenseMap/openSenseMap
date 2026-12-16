@@ -108,8 +108,10 @@ export default function DeviceDetailBox({
 		typeof data.device?.userId === 'string' && user?.id === data.device.userId
 	const nodeRef = useRef<HTMLDivElement>(null)
 	const scrollRef = useRef<HTMLDivElement>(null)
-	const selectedSensorIdRef = useRef<string | null>(null)
-	const stationScroll = useRef(0)
+	const pendingStationReturn = useRef<{
+		sensorId: string
+		scrollTop: number
+	} | null>(null)
 	// state variables
 	const [open, setOpen] = useState(true)
 	const [detailsOpen, setDetailsOpen] = useState(false)
@@ -137,17 +139,22 @@ export default function DeviceDetailBox({
 	}
 
 	useEffect(() => {
-		const panel = scrollRef.current
-		const sensorId = selectedSensorIdRef.current
-		if (!compact || showingSensor || !panel || !sensorId) return
+		if (showingSensor) return
 
-		panel.scrollTop = stationScroll.current
-		panel
-			.querySelector<HTMLAnchorElement>(
-				`a[data-sensor-id="${CSS.escape(sensorId)}"]`,
-			)
-			?.focus({ preventScroll: true })
-	}, [compact, showingSensor])
+		const pending = pendingStationReturn.current
+		pendingStationReturn.current = null
+		const panel = scrollRef.current
+		if (!pending || !panel) return
+
+		// The compact list may have remounted or be absent after a resize.
+		const link = panel.querySelector<HTMLAnchorElement>(
+			`a[data-sensor-id="${CSS.escape(pending.sensorId)}"]`,
+		)
+		if (!link) return
+
+		panel.scrollTop = pending.scrollTop
+		link.focus({ preventScroll: true })
+	}, [showingSensor])
 
 	const { deviceId } = useParams() // Get the deviceId from the URL params
 	const handleCopyDeviceUrl = async () => {
@@ -418,9 +425,10 @@ export default function DeviceDetailBox({
 														}}
 														preventScrollReset
 														onClick={() => {
-															stationScroll.current =
-																scrollRef.current?.scrollTop ?? 0
-															selectedSensorIdRef.current = sensor.id
+															pendingStationReturn.current = {
+																sensorId: sensor.id,
+																scrollTop: scrollRef.current?.scrollTop ?? 0,
+															}
 														}}
 													>
 														<SensorIcon
