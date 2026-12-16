@@ -1,10 +1,7 @@
 import bbox from '@turf/bbox'
 import { featureCollection, multiLineString, point } from '@turf/helpers'
 import { type MultiLineString, type Point } from 'geojson'
-import {
-	type CircleLayerSpecification,
-	type LineLayerSpecification,
-} from 'maplibre-gl'
+import { type CircleLayerSpecification } from 'maplibre-gl'
 import { createContext, useContext, useEffect, useMemo } from 'react'
 import { Layer, Popup, Source, useMap } from 'react-map-gl/maplibre'
 import { HIGH_COLOR, LOW_COLOR, createPalette } from './color-palette'
@@ -34,12 +31,8 @@ export default function MobileBoxLayer({
 }: {
 	sensor: Sensor
 	compact: boolean
-	minColor?:
-		| NonNullable<CircleLayerSpecification['paint']>['circle-color']
-		| NonNullable<LineLayerSpecification['paint']>['line-color']
-	maxColor?:
-		| NonNullable<CircleLayerSpecification['paint']>['circle-color']
-		| NonNullable<LineLayerSpecification['paint']>['line-color']
+	minColor?: NonNullable<CircleLayerSpecification['paint']>['circle-color']
+	maxColor?: NonNullable<CircleLayerSpecification['paint']>['circle-color']
 }) {
 	const { hoveredPoint, setHoveredPoint } = useContext(HoveredPointContext)
 	const { osem: mapRef } = useMap()

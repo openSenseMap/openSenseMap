@@ -44,6 +44,7 @@ import { AggregationFilter, aggregations } from '../aggregation-filter'
 import { ClientOnly } from '../client-only'
 import { ColorPicker } from '../color-picker'
 import { DateRangeFilter } from '../daterange-filter'
+import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { HoveredPointContext } from '../map/layers/mobile/mobile-box-layer'
 import Spinner from '../spinner'
 import { Button } from '../ui/button'
@@ -72,6 +73,7 @@ import {
 	type MeasurementChartData,
 	type MeasurementChartPoint,
 } from '~/lib/measurement-chart'
+import { getExplorePendingUi } from '~/lib/explore-pending-navigation'
 
 ChartJS.register(
 	LineElement,
@@ -153,6 +155,8 @@ interface GraphProps {
 	sensors: any[]
 	startDate?: string
 	endDate?: string
+	limitExceeded: boolean
+	showingLatestOnly: boolean
 }
 
 export default function Graph({
@@ -161,12 +165,20 @@ export default function Graph({
 	sensors,
 	startDate,
 	endDate,
+	limitExceeded,
+	showingLatestOnly,
 }: GraphProps) {
 	const { hoveredPoint, setHoveredPoint } = useContext(HoveredPointContext)
 	const navigation = useNavigation()
+	const location = useLocation()
+	const { graph: isGraphPending } = getExplorePendingUi({
+		navigationState: navigation.state,
+		currentLocation: location,
+		nextLocation: navigation.location,
+	})
 	const { t, i18n } = useTranslation('graph')
 	const navigate = useNavigate()
-	const location = useLocation()
+	const rangeTooLarge = limitExceeded && !showingLatestOnly
 	const stationData = useRouteLoaderData<typeof stationLoader>(
 		'routes/explore.$deviceId',
 	)
@@ -637,9 +649,14 @@ export default function Graph({
 							: undefined
 					}
 				>
-					{!compact && navigation.state === 'loading' && (
-						<div className="absolute inset-0 z-50 flex items-center justify-center bg-gray-100/30 backdrop-blur-[1.5px]">
+					{!compact && isGraphPending && (
+						<div
+							className="absolute inset-0 z-50 flex items-center justify-center bg-gray-100/30 backdrop-blur-[1.5px]"
+							role="status"
+							aria-live="polite"
+						>
 							<Spinner />
+							<span className="sr-only">{t('loading_graph')}</span>
 						</div>
 					)}
 					{compact ? (
@@ -768,21 +785,25 @@ export default function Graph({
 											>
 												{t('reset_zoom')}
 											</DropdownMenuItem>
-											<DropdownMenuSeparator />
-											<DropdownMenuLabel>{t('download')}</DropdownMenuLabel>
-											<DropdownMenuItem
-												className="min-h-11"
-												onSelect={handlePngDownloadClick}
-											>
-												PNG
-											</DropdownMenuItem>
-											{sensors.length < 2 && (
-												<DropdownMenuItem
-													className="min-h-11"
-													onSelect={handleCsvDownloadClick}
-												>
-													CSV
-												</DropdownMenuItem>
+											{!rangeTooLarge && (
+												<>
+													<DropdownMenuSeparator />
+													<DropdownMenuLabel>{t('download')}</DropdownMenuLabel>
+													<DropdownMenuItem
+														className="min-h-11"
+														onSelect={handlePngDownloadClick}
+													>
+														PNG
+													</DropdownMenuItem>
+													{sensors.length < 2 && (
+														<DropdownMenuItem
+															className="min-h-11"
+															onSelect={handleCsvDownloadClick}
+														>
+															CSV
+														</DropdownMenuItem>
+													)}
+												</>
 											)}
 										</DropdownMenuContent>
 									</DropdownMenu>
@@ -835,21 +856,23 @@ export default function Graph({
 									</Tooltip>
 								)}
 
-								<DropdownMenu>
-									<DropdownMenuTrigger>
-										<Download />
-									</DropdownMenuTrigger>
-									<DropdownMenuContent>
-										<DropdownMenuItem onClick={handlePngDownloadClick}>
-											PNG
-										</DropdownMenuItem>
-										{sensors.length < 2 && (
-											<DropdownMenuItem onClick={handleCsvDownloadClick}>
-												CSV
+								{!rangeTooLarge && (
+									<DropdownMenu>
+										<DropdownMenuTrigger>
+											<Download />
+										</DropdownMenuTrigger>
+										<DropdownMenuContent>
+											<DropdownMenuItem onClick={handlePngDownloadClick}>
+												PNG
 											</DropdownMenuItem>
-										)}
-									</DropdownMenuContent>
-								</DropdownMenu>
+											{sensors.length < 2 && (
+												<DropdownMenuItem onClick={handleCsvDownloadClick}>
+													CSV
+												</DropdownMenuItem>
+											)}
+										</DropdownMenuContent>
+									</DropdownMenu>
+								)}
 								<X
 									className="cursor-pointer"
 									onClick={() => {
@@ -873,14 +896,24 @@ export default function Graph({
 								: 'contents'
 						}
 					>
+						{showingLatestOnly && (
+							<p
+								role="status"
+								className="px-2 text-sm text-amber-800 dark:text-amber-300"
+							>
+								{t('showing_latest_only')}
+							</p>
+						)}
 						<div
 							className={
-								compact
-									? 'relative flex min-h-24 w-full flex-1 items-center justify-center'
-									: 'flex min-h-0 w-full flex-1 items-center justify-center'
+								rangeTooLarge
+									? 'relative flex min-h-0 flex-1 items-center-safe justify-center overflow-y-auto'
+									: compact
+										? 'relative flex min-h-24 w-full flex-1 items-center justify-center'
+										: 'flex min-h-0 w-full flex-1 items-center justify-center'
 							}
 						>
-							{compact && navigation.state === 'loading' && (
+							{compact && isGraphPending && (
 								<div
 									className="bg-background/60 absolute inset-0 z-10 flex items-center justify-center"
 									role="status"
@@ -889,8 +922,16 @@ export default function Graph({
 									<Spinner />
 								</div>
 							)}
-							{(sensors[0].data.length === 0 && sensors[1] === undefined) ||
-							(sensors[0].data.length === 0 && sensors[1].data.length === 0) ? (
+							{rangeTooLarge ? (
+								<Alert variant="warning" className="max-w-xl">
+									<AlertTitle>{t('limit_exceeded_title')}</AlertTitle>
+									<AlertDescription>
+										{t('limit_exceeded_description')}
+									</AlertDescription>
+								</Alert>
+							) : (sensors[0].data.length === 0 && sensors[1] === undefined) ||
+							  (sensors[0].data.length === 0 &&
+									sensors[1].data.length === 0) ? (
 								<div>{t('no_data_in_range')}</div>
 							) : (
 								<ClientOnly fallback={<Spinner />}>

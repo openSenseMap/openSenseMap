@@ -344,6 +344,34 @@
       "when": 1788511701007,
       "tag": "0048_device_location_height",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1793949636096,
+      "tag": "0049_timestamps_with_timezone",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794923005773,
+      "tag": "0050_round_alex_wilder",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1795687858704,
+      "tag": "0051_needy_husk",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796990349640,
+      "tag": "0052_restore_legacy_device_models",
+      "breakpoints": true
     }
   ]
 }

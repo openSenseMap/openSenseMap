@@ -28,14 +28,13 @@ import {
 	useLocation,
 	useMatches,
 	useNavigate,
-	useNavigation,
 	useParams,
 	useSearchParams,
 	Link,
+	NavLink,
 } from 'react-router'
 import { MarkdownContent } from '../markdown-content'
 import SensorIcon from '../sensor-icon'
-import Spinner from '../spinner'
 import {
 	Accordion,
 	AccordionContent,
@@ -43,15 +42,6 @@ import {
 	AccordionTrigger,
 } from '../ui/accordion'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
-import {
-	AlertDialog,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from '../ui/alert-dialog'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import {
@@ -74,13 +64,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { useToast } from '../ui/use-toast'
 import EntryLogs from './entry-logs'
 import { compactExplorePanelClass } from './explore-panel'
-import ShareLink from './share-link'
 import { useGlobalCompareMode } from './useGlobalCompareMode'
 import { type SensorWithLatestMeasurement } from '~/db/schema'
+import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard'
 import { getArchiveLink } from '~/lib/archive-link'
 import { type loader } from '~/routes/explore.$deviceId'
 import { dateDiffToNowInWords } from '~/lib/date'
 import { calculateHeightAboveSeaLevel } from '~/lib/elevation'
+import { useOptionalUser } from '~/utils'
 
 export interface MeasurementProps {
 	sensorId: string
@@ -97,11 +88,11 @@ export default function DeviceDetailBox({
 	compact: boolean
 	showingSensor: boolean
 }) {
-	const navigation = useNavigation()
 	const navigate = useNavigate()
 	const location = useLocation()
 	const matches = useMatches()
 	const { toast } = useToast()
+	const { copyToClipboard } = useCopyToClipboard()
 	const { t, i18n } = useTranslation('device-detail-box')
 	const dateFormatter = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
 		year: 'numeric',
@@ -112,11 +103,9 @@ export default function DeviceDetailBox({
 	const sensorIds = new Set()
 
 	const data = useLoaderData<typeof loader>()
-	const exploreData = matches.find((match) => match.pathname === '/explore')
-		?.loaderData as { user?: { id?: string } } | undefined
+	const user = useOptionalUser()
 	const isOwner =
-		typeof data.device?.userId === 'string' &&
-		exploreData?.user?.id === data.device.userId
+		typeof data.device?.userId === 'string' && user?.id === data.device.userId
 	const nodeRef = useRef<HTMLDivElement>(null)
 	const scrollRef = useRef<HTMLDivElement>(null)
 	const selectedSensorIdRef = useRef<string | null>(null)
@@ -161,6 +150,26 @@ export default function DeviceDetailBox({
 	}, [compact, showingSensor])
 
 	const { deviceId } = useParams() // Get the deviceId from the URL params
+	const handleCopyDeviceUrl = async () => {
+		if (!deviceId) return
+
+		try {
+			const deviceUrl = new URL(
+				`/explore/${encodeURIComponent(deviceId)}`,
+				window.location.origin,
+			).href
+			const copied = await copyToClipboard(deviceUrl)
+			if (!copied) return
+
+			toast({
+				title: t('copied_to_clipboard'),
+				description: t('share_link_hint'),
+				variant: 'success',
+			})
+		} catch {
+			toast({ title: t('copy_failed'), variant: 'destructive' })
+		}
+	}
 
 	const createSensorLink = (sensorIdToBeSelected: string) => {
 		const lastSegment = matches[matches.length - 1]?.params?.['*']
@@ -256,11 +265,6 @@ export default function DeviceDetailBox({
 									: 'relative float-left flex h-full max-h-[calc(100dvh-4rem)] w-full min-w-0 flex-col gap-4 rounded-xl bg-white px-4 py-2 text-sm font-medium text-zinc-800 shadow-lg ring-1 shadow-zinc-800/5 ring-zinc-900/5 lg:max-h-[calc(100dvh-8rem)] dark:bg-zinc-800 dark:text-zinc-200 dark:opacity-95 dark:ring-white dark:backdrop-blur-xs'
 							}
 						>
-							{!compact && navigation.state === 'loading' && (
-								<div className="absolute inset-0 z-50 flex items-center justify-center bg-white/30 backdrop-blur-xs dark:bg-zinc-800/30">
-									<Spinner />
-								</div>
-							)}
 							<div
 								id="deviceDetailBoxTop"
 								className={
@@ -285,32 +289,17 @@ export default function DeviceDetailBox({
 								>
 									{data.device.name}
 								</div>
-								<AlertDialog>
-									<AlertDialogTrigger asChild>
-										{compact ? (
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon"
-												className="size-11"
-												aria-label={t('share_link')}
-											>
-												<Share2 />
-											</Button>
-										) : (
-											<Share2 className="cursor-pointer" />
-										)}
-									</AlertDialogTrigger>
-									<AlertDialogContent>
-										<AlertDialogHeader>
-											<AlertDialogTitle>{t('share_link')}</AlertDialogTitle>
-											<ShareLink />
-										</AlertDialogHeader>
-										<AlertDialogFooter>
-											<AlertDialogCancel>{t('close')}</AlertDialogCancel>
-										</AlertDialogFooter>
-									</AlertDialogContent>
-								</AlertDialog>
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon"
+									className={compact ? 'size-11 p-0' : 'h-8 w-8 p-0'}
+									onClick={handleCopyDeviceUrl}
+									aria-label={t('copy_device_link')}
+									title={t('copy_device_link')}
+								>
+									<Share2 className="h-4 w-4" />
+								</Button>
 								<DropdownMenu>
 									<DropdownMenuTrigger asChild>
 										<Button
@@ -414,9 +403,14 @@ export default function DeviceDetailBox({
 										<ul className="mb-2 divide-y">
 											{sensors?.map((sensor) => (
 												<li key={sensor.id}>
-													<Link
+													<NavLink
 														data-sensor-id={sensor.id}
-														className="hover:bg-muted focus-visible:ring-ring flex min-h-12 items-center gap-2 rounded-sm py-1 focus-visible:ring-2"
+														className={({ isPending }) =>
+															clsx(
+																'hover:bg-muted focus-visible:ring-ring flex min-h-12 items-center gap-2 rounded-sm py-1 transition-opacity focus-visible:ring-2',
+																isPending && 'pointer-events-none opacity-50',
+															)
+														}
 														to={{
 															pathname: `/explore/${deviceId}/${sensor.id}`,
 															search: location.search,
@@ -455,7 +449,7 @@ export default function DeviceDetailBox({
 															className="text-muted-foreground size-4 shrink-0"
 															aria-hidden="true"
 														/>
-													</Link>
+													</NavLink>
 												</li>
 											))}
 										</ul>
@@ -517,8 +511,8 @@ export default function DeviceDetailBox({
 											) : null}
 											<InfoItem
 												icon={Cpu}
-												title={t('sensor_model')}
-												text={data.device.sensorWikiModel || t('unknown')}
+												title={t('device_model')}
+												text={data.device.model || t('unknown')}
 											/>
 											<Separator className="my-2" />
 											<InfoItem
@@ -651,13 +645,7 @@ export default function DeviceDetailBox({
 												{t('sensors')}
 											</AccordionTrigger>
 											<AccordionContent>
-												<div
-													className={
-														navigation.state === 'loading'
-															? 'pointer-events-none'
-															: ''
-													}
-												>
+												<div>
 													{isOwner && (
 														<Alert className="mb-4 py-3">
 															<AlertDescription className="text-xs">
@@ -764,10 +752,16 @@ export default function DeviceDetailBox({
 																		)
 																	}
 																	return (
-																		<Link
+																		<NavLink
 																			key={sensor.id}
 																			to={sensorLink}
-																			className="h-full"
+																			className={({ isPending }) =>
+																				clsx(
+																					'h-full transition-opacity',
+																					isPending &&
+																						'pointer-events-none opacity-50',
+																				)
+																			}
 																		>
 																			<Card
 																				key={sensor.id}
@@ -845,7 +839,7 @@ export default function DeviceDetailBox({
 																					</CardFooter>
 																				</label>
 																			</Card>
-																		</Link>
+																		</NavLink>
 																	)
 																},
 															)}

@@ -12,30 +12,31 @@ import {
 
 const messages = {
 	en: {
-		preview: 'Confirm your openSenseMap info mails subscription',
-		heading: 'Confirm info mails subscription',
+		preview: 'Confirm that openSenseMap may contact you',
+		heading: 'Confirm contact permission',
 		hello: 'Hi',
 		description:
-			'Please confirm that you want to receive openSenseMap info mails by clicking the link below.',
-		link: 'Confirm info mails subscription',
+			'Use the link below to confirm that the openSenseMap team may contact you by email about topics such as relevant updates, security matters, or scientific studies.',
+		link: 'Confirm contact permission',
 		hint: 'If you are unable to click the link, you can also open this address with your web browser:',
 		valid: 'This link is valid for 7 days.',
 		ignore: "If you didn't request this, please ignore this email.",
-		support: 'If you have any questions, feel free to write us an email to:',
+		support:
+			'If you have any questions, feel free to reach out via the forum or on GitHub.',
 		salutation: 'Best wishes your openSenseMap Team',
 	},
 	de: {
-		preview: 'Bestätige dein openSenseMap Info-Mails-Abonnement',
-		heading: 'Info-Mails-Abonnement bestätigen',
+		preview: 'Bestätige, dass openSenseMap Dich kontaktieren darf',
+		heading: 'Einwilligung zur Kontaktaufnahme bestätigen',
 		hello: 'Hallo',
 		description:
-			'Bitte bestätige, dass du die openSenseMap Info-Mails erhalten möchtest, indem du auf den folgenden Link klickst.',
-		link: 'Info-Mails-Abonnement bestätigen',
+			'Bitte bestätige über den folgenden Link, dass das openSenseMap-Team Dich per E-Mail kontaktieren darf (z.B. bei relevanten Updates, Sicherheitsfragen, wissenschaftlichen Studien).',
+		link: 'Einwilligung zur Kontaktaufnahme bestätigen',
 		hint: 'Wenn sich der Link nicht anklicken lässt, kannst du auch diese Adresse kopieren und mit deinem Browser öffnen:',
 		valid: 'Dieser Link ist 7 Tage gültig.',
-		ignore:
-			'Falls du die Info-Mails nicht angefordert hast, ignoriere diese E-Mail.',
-		support: 'Wenn du Fragen hast, schreib uns eine Mail an:',
+		ignore: 'Falls Du das nicht angefordert hast, ignoriere diese E-Mail.',
+		support:
+			'Wenn Du Fragen hast, kontaktiere uns über das Forum oder per GitHub.',
 		salutation: 'Viele Grüße, dein openSenseMap Team',
 	},
 }
@@ -92,13 +93,27 @@ export const NewsletterConfirmationEmail = ({
 					</Text>
 					<Text>{intl.formatMessage({ id: 'ignore' })}</Text>
 					<Text>
-						{intl.formatMessage({ id: 'support' })} {}
+						{intl.formatMessage({ id: 'support' })} <br />
 						<Link
-							href={`mailto:support@opensensemap.org?Subject=Info-Mails%20Best%C3%A4tigung%20f%C3%BCr%20${encodeURIComponent(
-								user.email,
-							)}`}
+							style={{
+								color: '#2754C5',
+								fontSize: '14px',
+								textDecoration: 'underline',
+							}}
+							href={'https://community.opensensemap.org/'}
 						>
-							support@opensensemap.org
+							openSenseMap Forum
+						</Link>{' '}
+						/{' '}
+						<Link
+							style={{
+								color: '#2754C5',
+								fontSize: '14px',
+								textDecoration: 'underline',
+							}}
+							href={'https://github.com/opensensemap/opensensemap'}
+						>
+							GitHub
 						</Link>
 					</Text>
 					<Text>{intl.formatMessage({ id: 'salutation' })}</Text>
@@ -111,8 +126,8 @@ export const NewsletterConfirmationEmail = ({
 export default NewsletterConfirmationEmail
 
 export const subject = {
-	de: 'Bestätige dein openSenseMap Info-Mails-Abonnement',
-	en: 'Confirm your openSenseMap info mails subscription',
+	de: messages.de.preview,
+	en: messages.en.preview,
 }
 
 const main = {

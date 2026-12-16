@@ -1,26 +1,44 @@
-import {
-	eq,
-	type ExtractTablesWithRelations,
-	count,
-	inArray,
-} from 'drizzle-orm'
+import { eq, inArray, sql, type ExtractTablesWithRelations } from 'drizzle-orm'
 import { type PgTransaction } from 'drizzle-orm/pg-core'
 import { type PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js'
-import { type User, type Profile, profile, measurement } from '~/db/schema'
+import {
+	type User,
+	type Profile,
+	profile,
+	device,
+	sensor,
+	measurements10minView,
+	measurements1dayView,
+} from '~/db/schema'
 import type * as schema from '~/db/schema'
 import { drizzleClient } from '~/db.server'
-import { formatCount } from '~/lib/numbers'
 
 export async function getProfileByUserId(userId: User['id']) {
 	return drizzleClient.query.profile.findFirst({
 		where: (profile, { eq }) => eq(profile.userId, userId),
 		with: {
-			profileImage: true,
 			user: {
 				with: {
 					devices: true,
 				},
 			},
+		},
+	})
+}
+
+export async function getSettingsProfileByUserId(userId: User['id']) {
+	return drizzleClient.query.profile.findFirst({
+		where: (profile, { eq }) => eq(profile.userId, userId),
+	})
+}
+
+export async function getProfileMapPreferencesByUserId(userId: User['id']) {
+	return drizzleClient.query.profile.findFirst({
+		where: (profile, { eq }) => eq(profile.userId, userId),
+		columns: {
+			homeLatitude: true,
+			homeLongitude: true,
+			homeZoom: true,
 		},
 	})
 }
@@ -31,6 +49,48 @@ export async function getProfileByUsername(username: string) {
 	})
 	if (!userRecord) return null
 	return getProfileByUserId(userRecord.id)
+}
+
+export async function getProfileSensorCount(deviceIds: string[]) {
+	if (deviceIds.length === 0) return 0
+	return drizzleClient.$count(sensor, inArray(sensor.deviceId, deviceIds))
+}
+
+/**
+ * Uses the 1day and 10min aggregate tables to estimate the number of measurements taken by
+ * all sensors beloging to a single user.
+ * @param userId userId to get the estimated measurement count for
+ * @returns A number indicating the approximate number of measurements of a user
+ */
+export async function getProfileEstimatedMeasurementCount(userId: User['id']) {
+	// The daily aggregate gives one row per day with the total number of
+	// measurements taken per sensor, so its cheaper to sum up via that.
+	// However updates would only occur daily (which can be misleading),
+	// so the values from the 10 min aggregates are added.
+	const [result] = await drizzleClient.execute<{ count: string }>(sql`
+		with user_sensors as (
+			select s.id from ${sensor} s
+			join ${device} d on d.id = s.device_id
+			where d.user_id = ${userId}
+		)
+		select
+			-- 1 day aggregate sum
+			(select coalesce(sum(num_vals(m.percentile_1day)), 0)
+				from measurement_1day m
+				where m.sensor_id in (select id from user_sensors)
+				-- 1 day aggregates are kept for 24 months, but we only estimate over 12 months
+				-- because thats where we have raw data for
+				and time >= now() - interval '12 months'
+				and time < time_bucket('1 day', now()))
+			-- todays 10min aggregate sum
+			+ (select coalesce(sum(num_vals(percentile_10min)), 0)
+				from measurement_10min
+				where sensor_id in (select id from user_sensors)
+				and time >= time_bucket('1 day', now()))
+			as count
+	`)
+
+	return Number(result?.count ?? 0)
 }
 
 export async function updateProfile(
@@ -85,43 +145,4 @@ export async function createProfileWithTransaction(
 		public: false,
 		userId,
 	})
-}
-
-// function to get sensors and measurements count for a profile
-export async function getProfileSensorsAndMeasurementsCount(profile: Profile) {
-	const userId = profile.userId
-	if (userId == null) return { sensorsCount: '0', measurementsCount: '0' }
-
-	const devices = await drizzleClient.query.device.findMany({
-		where: (device, { eq }) => eq(device.userId, userId),
-	})
-	const deviceIds = devices.map((device) => device.id)
-
-	if (deviceIds.length === 0) {
-		return { sensorsCount: '0', measurementsCount: '0' }
-	}
-
-	// Get sensor IDs for measurements count
-	const sensors = await drizzleClient.query.sensor.findMany({
-		where: (s, { inArray }) => inArray(s.deviceId, deviceIds),
-		columns: { id: true },
-	})
-	const sensorsCount = sensors.length
-	const sensorIds = sensors.map((s) => s.id)
-
-	// Count measurements using COUNT query
-	let measurementsCount = 0
-	if (sensorIds.length > 0) {
-		const [measurementsResult] = await drizzleClient
-			.select({ count: count(measurement.value) })
-			.from(measurement)
-			.where(inArray(measurement.sensorId, sensorIds))
-
-		measurementsCount = measurementsResult.count
-	}
-
-	return {
-		sensorsCount: formatCount(sensorsCount),
-		measurementsCount: formatCount(measurementsCount),
-	}
 }

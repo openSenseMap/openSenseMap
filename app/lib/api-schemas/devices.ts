@@ -1,11 +1,16 @@
 import { z } from 'zod'
 import {
+	ApiDeviceModelZodSchema,
+	DeviceExposureZodEnum,
+} from '~/lib/device-enums'
+import { getSensorTemplateValidationError } from '~/lib/model-definitions'
+import { ElevationLookupConsentSchema } from '~/lib/openapi/schemas/consent'
+import {
 	DeviceLocationInputSchema,
 	HeightSchema,
 	LatitudeSchema,
 	LongitudeSchema,
 } from '~/lib/openapi/schemas/location'
-import { ElevationLookupConsentSchema } from '~/lib/openapi/schemas/consent'
 
 const DeviceLocationArrayInputSchema = z
 	.union([
@@ -32,53 +37,72 @@ const DeviceLocationArrayInputSchema = z
 		example: [7.68123, 51.9123, 3.5],
 	})
 
-export const CreateDeviceSchema = z.object({
-	// public API request shape
-	name: z.string().min(1).max(100),
-	description: z
-		.string()
-		.max(5000, 'Description should not exceed 5000 characters')
-		.optional()
-		.nullable(),
-	exposure: z
-		.enum(['indoor', 'outdoor', 'mobile', 'unknown'])
-		.optional()
-		.default('unknown'),
-	location: z
-		.union([DeviceLocationArrayInputSchema, DeviceLocationInputSchema])
-		.transform((loc) => {
-			if (Array.isArray(loc)) return loc
-			return [
-				loc.lng,
-				loc.lat,
-				...(loc.height !== undefined ? [loc.height] : []),
-			]
-		}),
-	elevationLookupConsent: ElevationLookupConsentSchema.optional(),
-	grouptag: z.array(z.string()).optional().default([]),
-	model: z
-		.enum([
-			'homeV2Lora',
-			'homeV2Ethernet',
-			'homeV2Wifi',
-			'senseBox:Edu',
-			'luftdaten.info',
-			'custom',
-		])
-		.optional()
-		.default('custom'),
-	sensors: z
-		.array(
-			z.object({
-				icon: z.string().optional(),
-				title: z.string().min(1),
-				unit: z.string().min(1),
-				sensorType: z.string().min(1),
+export const CreateDeviceSchema = z
+	.object({
+		// public API request shape
+		name: z.string().min(1).max(100),
+		description: z
+			.string()
+			.max(5000, 'Description should not exceed 5000 characters')
+			.optional()
+			.nullable(),
+		exposure: z
+			.enum(['indoor', 'outdoor', 'mobile', 'unknown'])
+			.optional()
+			.default('unknown'),
+		location: z
+			.union([DeviceLocationArrayInputSchema, DeviceLocationInputSchema])
+			.transform((loc) => {
+				if (Array.isArray(loc)) return loc
+				return [
+					loc.lng,
+					loc.lat,
+					...(loc.height !== undefined ? [loc.height] : []),
+				]
 			}),
+		elevationLookupConsent: ElevationLookupConsentSchema.optional(),
+		grouptag: z.array(z.string()).optional().default([]),
+		model: ApiDeviceModelZodSchema.optional().default('custom'),
+		sensorTemplates: z.array(z.string()).optional().meta({
+			description:
+				'Required for model luftdaten.info so incoming values can be routed without ambiguity.',
+		}),
+		sensors: z
+			.array(
+				z.object({
+					icon: z.string().optional(),
+					title: z.string().min(1),
+					unit: z.string().min(1),
+					sensorType: z.string().min(1),
+				}),
+			)
+			.optional()
+			.default([]),
+	})
+	.superRefine((data, ctx) => {
+		if (data.sensors.length > 0 && data.model !== 'custom') {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['sensors'],
+				message:
+					'Parameters model and sensors cannot be specified at the same time.',
+			})
+			return
+		}
+		if (data.sensors.length > 0) return
+
+		const message = getSensorTemplateValidationError(
+			data.model,
+			data.sensorTemplates,
 		)
-		.optional()
-		.default([]),
-})
+		if (message) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['sensorTemplates'],
+				message,
+			})
+		}
+	})
 
 export const DevicesQuerySchema = z.object({
 	format: z
@@ -93,14 +117,19 @@ export const DevicesQuerySchema = z.object({
 	full: z
 		.enum(['true', 'false'])
 		.default('false')
-		.transform((v) => v === 'true'),
+		.transform((v) => v === 'true')
+		.meta({ description: 'Include sensors and their latest measurements.' }),
 	limit: z
 		.string()
 		.default('5')
 		.transform((val) => parseInt(val, 10))
 		.refine((val) => !isNaN(val), { message: 'Limit must be a number' })
 		.refine((val) => val >= 1, { message: 'Limit must be at least 1' })
-		.refine((val) => val <= 20, { message: 'Limit must not exceed 20' }),
+		.refine((val) => val <= 20, { message: 'Limit must not exceed 20' })
+		.meta({
+			description:
+				'Maximum results. A full bounding-box request without a name search returns all matches when no limit is supplied.',
+		}),
 
 	name: z.string().optional(),
 	date: z
@@ -114,11 +143,13 @@ export const DevicesQuerySchema = z.object({
 				.array(z.string())
 				.min(1, 'At least one date required')
 				.max(2, 'At most two dates allowed')
+				.refine(
+					(arr) => arr.every((value) => !isNaN(new Date(value).getTime())),
+					'Invalid date',
+				)
 				.transform((arr) => {
 					const [fromDateStr, toDateStr] = arr
 					const fromDate = new Date(fromDateStr)
-					if (isNaN(fromDate.getTime()))
-						throw new Error(`Invalid date: ${fromDateStr}`)
 
 					if (!toDateStr) {
 						return {
@@ -128,8 +159,6 @@ export const DevicesQuerySchema = z.object({
 					}
 
 					const toDate = new Date(toDateStr)
-					if (isNaN(toDate.getTime()))
-						throw new Error(`Invalid date: ${toDateStr}`)
 					return { fromDate, toDate }
 				}),
 		)
@@ -145,7 +174,8 @@ export const DevicesQuerySchema = z.object({
 		.optional(),
 	exposure: z
 		.string()
-		.transform((v) => [v])
+		.transform((v) => v.split(',').map((value) => value.trim()))
+		.pipe(z.array(DeviceExposureZodEnum))
 		.optional(),
 
 	near: z
@@ -163,11 +193,12 @@ export const DevicesQuerySchema = z.object({
 
 	bbox: z
 		.string()
+		.refine((val) => {
+			const coords = val.split(',').map(Number)
+			return coords.length === 4 && coords.every((n) => !isNaN(n))
+		}, 'Invalid bbox parameter')
 		.transform((val) => {
 			const coords = val.split(',').map(Number)
-			if (coords.length !== 4 || coords.some((n) => isNaN(n))) {
-				throw new Error('Invalid bbox parameter')
-			}
 			const [swLng, swLat, neLng, neLat] = coords
 			return {
 				coordinates: [

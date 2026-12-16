@@ -97,12 +97,6 @@ export default function Menu() {
 									</div>
 								)}
 
-								<Link to="/about" prefetch="intent">
-									<DropdownMenuItem className="cursor-pointer">
-										<Info className="mr-2 h-5 w-5" />
-										<span>{t('about_label')}</span>
-									</DropdownMenuItem>
-								</Link>
 								{!isExplore && (
 									<Link to="/explore" prefetch="intent">
 										<DropdownMenuItem className="cursor-pointer">
@@ -113,7 +107,7 @@ export default function Menu() {
 								)}
 
 								{matches[1]?.pathname !== '/settings' && (
-									<Link to="/settings/profile" prefetch="intent">
+									<Link to="/settings/account" prefetch="intent">
 										<DropdownMenuItem className="cursor-pointer">
 											<Settings className="mr-2 h-5 w-5" />
 											{t('settings_label')}
@@ -122,7 +116,11 @@ export default function Menu() {
 								)}
 
 								{matches[1]?.pathname !== '/profile' && (
-									<Link to="/profile/me" prefetch="intent">
+									<Link
+										to={`/profile/${encodeURIComponent(user.name)}`}
+										prefetch="intent"
+										onClick={() => setOpen(false)}
+									>
 										<DropdownMenuItem className="cursor-pointer">
 											<User2 className="mr-2 h-5 w-5" />
 											{t('my_devices_label')}

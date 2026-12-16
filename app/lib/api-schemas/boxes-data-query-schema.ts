@@ -9,6 +9,7 @@ export type BoxesDataColumn =
 	| 'lon'
 	| 'height'
 	| 'boxid'
+	| 'boxId'
 	| 'boxName'
 	| 'exposure'
 	| 'sensorId'
@@ -132,7 +133,20 @@ const BoxesDataQuerySchemaBase = z
 		}
 	})
 
-export type BoxesDataQueryParams = z.infer<typeof BoxesDataQuerySchemaBase>
+const BoxesDataQuerySchema = z.preprocess((input) => {
+	if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+		return input
+	}
+
+	const params = input as Record<string, unknown>
+	return {
+		fromDate: params['from-date'],
+		toDate: params['to-date'],
+		...params, // Explicit camelCase values take precedence.
+	}
+}, BoxesDataQuerySchemaBase)
+
+export type BoxesDataQueryParams = z.infer<typeof BoxesDataQuerySchema>
 
 /**
  * Parse and validate query parameters from request.
@@ -142,7 +156,7 @@ export async function parseBoxesDataQuery(
 	request: Request,
 ): Promise<BoxesDataQueryParams> {
 	const url = new URL(request.url)
-	let params: Record<string, any>
+	let params: unknown
 	if (request.method !== 'GET') {
 		const contentType = request.headers.get('content-type') || ''
 		if (contentType.includes('application/json')) {
@@ -158,7 +172,7 @@ export async function parseBoxesDataQuery(
 		params = Object.fromEntries(url.searchParams)
 	}
 
-	const parseResult = BoxesDataQuerySchemaBase.safeParse(params)
+	const parseResult = BoxesDataQuerySchema.safeParse(params)
 
 	if (!parseResult.success) {
 		const firstError = parseResult.error.issues[0]

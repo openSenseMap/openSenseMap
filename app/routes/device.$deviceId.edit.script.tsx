@@ -43,6 +43,10 @@ export default function EditBoxSensors({
 	const { t } = useTranslation('script')
 	const formRef = useRef<HTMLFormElement>(null)
 	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+	const model = deviceData?.model
+	const isWifi = model === 'homeV2Wifi' || model === 'homeV2WifiFeinstaub'
+	const isEthernet =
+		model === 'homeV2Ethernet' || model === 'homeV2EthernetFeinstaub'
 
 	const generateSketch = useCallback(async () => {
 		if (!deviceData?.id || !formRef.current) return
@@ -94,7 +98,11 @@ export default function EditBoxSensors({
 				const err = await response
 					.json()
 					.catch(() => ({ message: 'Compile failed' }))
-				console.error('Compile error:', err.message)
+				if (response.status >= 500) {
+					console.error('Compile error:', err.message)
+				} else {
+					console.warn('Compile error:', err.message)
+				}
 				return
 			}
 			const blob = await response.blob()
@@ -113,7 +121,7 @@ export default function EditBoxSensors({
 		<div className="grid grid-rows-1">
 			<div className="flex min-h-full items-center justify-center">
 				<div className="dark:bg-dark-boxes dark:text-dark-text grow bg-white p-4">
-					{deviceData?.model !== 'homeV2Wifi' ? (
+					{!isWifi && !isEthernet ? (
 						<div className="flex flex-col items-center justify-center gap-4 py-16 text-center text-gray-500">
 							<p className="text-base">{t('no_script_for_model')}</p>
 							<a
@@ -144,7 +152,7 @@ export default function EditBoxSensors({
 									{/* PORT */}
 									<div>
 										<label
-											htmlFor="port"
+											htmlFor="serialPort"
 											className="txt-base block font-bold tracking-normal"
 										>
 											{t('fine_dust_port')}
@@ -152,8 +160,8 @@ export default function EditBoxSensors({
 
 										<div className="mt-1">
 											<select
-												id="port"
-												name="port"
+												id="serialPort"
+												name="serialPort"
 												className="w-full appearance-auto rounded border border-gray-200 px-2 py-1.5 text-base"
 											>
 												<option value="Serial1">{t('serial_1')}</option>
@@ -228,48 +236,52 @@ export default function EditBoxSensors({
 										</div>
 									</div>
 
-									{/* WIFI SSID */}
-									<div>
-										<label
-											htmlFor="ssid"
-											className="txt-base block font-bold tracking-normal"
-										>
-											{t('wifi_ssid')}
-										</label>
+									{isWifi && (
+										<>
+											{/* WIFI SSID */}
+											<div>
+												<label
+													htmlFor="ssid"
+													className="txt-base block font-bold tracking-normal"
+												>
+													{t('wifi_ssid')}
+												</label>
 
-										<div className="mt-1">
-											<input
-												id="ssid"
-												required
-												autoFocus={true}
-												name="ssid"
-												type="text"
-												aria-describedby="name-error"
-												className="w-full rounded border border-gray-200 px-2 py-1 text-base"
-											/>
-										</div>
-									</div>
+												<div className="mt-1">
+													<input
+														id="ssid"
+														required
+														autoFocus={true}
+														name="ssid"
+														type="text"
+														aria-describedby="name-error"
+														className="w-full rounded border border-gray-200 px-2 py-1 text-base"
+													/>
+												</div>
+											</div>
 
-									{/* WIFI PAasword */}
-									<div>
-										<label
-											htmlFor="password"
-											className="txt-base block font-bold tracking-normal"
-										>
-											{t('wifi_password')}
-										</label>
+											{/* WIFI PAasword */}
+											<div>
+												<label
+													htmlFor="password"
+													className="txt-base block font-bold tracking-normal"
+												>
+													{t('wifi_password')}
+												</label>
 
-										<div className="mt-1">
-											<PasswordInput
-												id="password"
-												required
-												autoFocus={true}
-												name="password"
-												aria-describedby="name-error"
-												className="text-base"
-											/>
-										</div>
-									</div>
+												<div className="mt-1">
+													<PasswordInput
+														id="password"
+														required
+														autoFocus={true}
+														name="password"
+														aria-describedby="name-error"
+														className="text-base"
+													/>
+												</div>
+											</div>
+										</>
+									)}
 									<div className="flex flex-col gap-3">
 										<label className="flex items-center gap-2">
 											<input

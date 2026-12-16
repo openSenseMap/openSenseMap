@@ -1,4 +1,7 @@
 import { type ShouldRevalidateFunctionArgs } from 'react-router'
+import { clearExploreLoaderCache } from './explore-loader-cache'
+import { searchWithoutChartParams } from './explore-map-search'
+import { isRootPreferenceSubmission } from './root-preference-revalidation'
 
 export function shouldRevalidate({
 	currentUrl,
@@ -8,24 +11,40 @@ export function shouldRevalidate({
 	formData,
 	defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
-	// Always revalidate when query params change
-	// Check this first because a preference fetcher may finish during a pending filter navigation.
-	if (currentUrl.search !== nextUrl.search) return true
+	// Chart controls only affect the sensor route, not the map data.
+	// Still revalidate map filters if a preference fetcher finishes during navigation.
+	if (currentUrl.search !== nextUrl.search) {
+		return (
+			(formMethod !== undefined && formMethod.toUpperCase() !== 'GET') ||
+			searchWithoutChartParams(currentUrl.search) !==
+				searchWithoutChartParams(nextUrl.search)
+		)
+	}
 
-	const formActionUrl = formAction ? new URL(formAction, currentUrl) : null
-	const isPreferenceSubmission =
-		formMethod === 'POST' &&
-		formActionUrl?.origin === currentUrl.origin &&
-		formActionUrl.pathname === '/' &&
-		(formData?.has('set-language') === true ||
-			formData?.has('set-theme') === true)
-
-	if (isPreferenceSubmission) return false
+	if (
+		isRootPreferenceSubmission({
+			currentUrl,
+			formMethod,
+			formAction,
+			formData,
+		})
+	)
+		return false
 
 	// Opening, closing, or switching an Explore child overlay should reuse the
 	// already loaded map data when its filters have not changed.
 	const isPathnameOnlyChildTransition =
 		formMethod === undefined && currentUrl.pathname !== nextUrl.pathname
 
-	return isPathnameOnlyChildTransition ? false : defaultShouldRevalidate
+	if (isPathnameOnlyChildTransition) return false
+
+	// Refreshing the unfiltered map should fetch a fresh response.
+	if (
+		defaultShouldRevalidate &&
+		currentUrl.href === nextUrl.href &&
+		!searchWithoutChartParams(nextUrl.search)
+	)
+		clearExploreLoaderCache()
+
+	return defaultShouldRevalidate
 }

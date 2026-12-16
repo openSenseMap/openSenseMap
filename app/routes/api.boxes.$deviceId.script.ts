@@ -2,7 +2,7 @@ import { type Route } from './+types/api.boxes.$deviceId.script'
 import { getDevice } from '~/db/models/device.server'
 import type SketchTemplaterConstructor from '@sensebox/sketch-templater'
 import * as z from 'zod/v4'
-import { ZodOpenApiPathItemObject } from 'zod-openapi'
+import { type ZodOpenApiPathItemObject } from 'zod-openapi'
 import { DevicePathParamsSchema } from '~/lib/openapi/schemas/common'
 import { StandardResponse } from '~/lib/responses'
 import {
@@ -224,12 +224,25 @@ const handleSketch = async (
 		return StandardResponse.badRequest('Invalid device id specified')
 	}
 
+	const sdsSerialPort =
+		formEntries.sdsSerialPort ?? formEntries.serialPort ?? formEntries.port
+	if (
+		sdsSerialPort !== undefined &&
+		sdsSerialPort !== 'Serial1' &&
+		sdsSerialPort !== 'Serial2'
+	) {
+		return StandardResponse.badRequest('Invalid SDS011 serial port')
+	}
+
 	const box = await getDevice({ id: deviceId })
 	if (!box) {
 		return StandardResponse.notFound('Device not found')
 	}
 
-	const boxForSketch = buildBoxForSketch(box, formEntries)
+	const boxForSketch = buildBoxForSketch(box, {
+		...formEntries,
+		sdsSerialPort: sdsSerialPort ?? 'Serial1',
+	})
 	const templateSketcher = await loadSketchTemplater()
 	const sketch = templateSketcher.generateSketch(boxForSketch, { encoding: '' })
 	return new Response(sketch, {

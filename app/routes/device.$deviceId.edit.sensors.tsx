@@ -40,6 +40,7 @@ import {
 } from '~/db/models/device.server'
 import { getSharedDeviceSchemaVersion } from '~/db/models/device-schema.server'
 import { assignIcon, getIcon, iconsList } from '~/lib/sensoricons'
+import { prepareSensorDefinitionEdit } from '~/lib/sensor-routing'
 import { getUserId } from '~/services/session-service.server'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useToast } from '@/components/ui/use-toast'
@@ -205,6 +206,30 @@ export async function action({ request, params }: Route.ActionArgs) {
 		return { isUpdated: true }
 	}
 
+	const routingEditData = new Map<string, unknown>()
+	for (const submittedSensor of updatedSensorsDataJson) {
+		if (submittedSensor?.new === true || submittedSensor?.deleted === true) {
+			continue
+		}
+
+		const existingSensor = currentSensorsById.get(submittedSensor.id)
+		if (!existingSensor) {
+			return { isUpdated: false, message: 'Sensor not found.' }
+		}
+		const routingEdit = prepareSensorDefinitionEdit(
+			device.model,
+			existingSensor,
+			{
+				unit: submittedSensor.unit,
+				sensorType: submittedSensor.sensorType,
+			},
+		)
+		if (!routingEdit.success) {
+			return { isUpdated: false, message: routingEdit.message }
+		}
+		routingEditData.set(existingSensor.id, routingEdit.data)
+	}
+
 	let persistedOrder = 0
 
 	for (const sensor of updatedSensorsDataJson) {
@@ -224,15 +249,13 @@ export async function action({ request, params }: Route.ActionArgs) {
 			}
 			await deleteSensor(sensor.id)
 		} else if (!sensor?.new) {
-			if (!currentSensorsById.has(sensor.id)) {
-				return { isUpdated: false, message: 'Sensor not found.' }
-			}
 			await updateSensor({
 				id: sensor.id,
 				title: sensor.title,
 				unit: sensor.unit,
 				sensorType: sensor.sensorType,
 				icon: sensor.icon,
+				data: routingEditData.get(sensor.id),
 				order: persistedOrder,
 			})
 			persistedOrder++
@@ -514,59 +537,44 @@ export default function EditBoxSensors({
 											{/* left side -> sensor icons list */}
 											<div className="col-start-1 row-start-2 m-auto sm:col-span-1 sm:col-start-auto sm:row-start-auto">
 												{sensor?.editing ? (
-													<span className="table-cell text-center align-middle sm:h-55.5 sm:w-[30%]">
-														<div className="relative inline-block align-middle">
-															{/* view icon */}
-															<button
-																id="split-button"
+													<DropdownMenu>
+														<DropdownMenuTrigger asChild>
+															<Button
 																type="button"
-																className="btn btn-default rounded-tr-none rounded-br-none px-1 py-1.5"
-																onClick={() => {
-																	setTepmState(!tepmState)
-																}}
+																variant="outline"
+																size="sm"
+																aria-label={t('edit_icon')}
+																className="gap-1 px-2 [&>svg]:mx-0"
 															>
 																{sensor.icon
 																	? getIcon(sensor.icon)
 																	: assignIcon(sensor.sensorType, sensor.title)}
-															</button>
-
-															{/* down arrow icon */}
-															<DropdownMenu>
-																<DropdownMenuTrigger asChild>
-																	<Button
-																		type="button"
-																		variant="outline"
-																		size="sm"
-																		className="rounded-l-none border-l-0 px-2"
-																	>
-																		<ChevronDownIcon className="h-4 w-4" />
-																	</Button>
-																</DropdownMenuTrigger>
-																<DropdownMenuContent
-																	align="end"
-																	className="max-w-37.5 min-w-fit"
-																>
-																	<DropdownMenuGroup className="flex h-fit flex-wrap">
-																		{iconsList?.map((icon: any) => {
-																			const Icon = icon.name
-																			return (
-																				<DropdownMenuItem
-																					className="p-[0.2rem]"
-																					key={icon.id}
-																					onClick={() => {
-																						setTepmState(!tepmState)
-																						sensor.icon = icon.id
-																					}}
-																				>
-																					<Icon className="text-muted-foreground h-4 w-4" />
-																				</DropdownMenuItem>
-																			)
-																		})}
-																	</DropdownMenuGroup>
-																</DropdownMenuContent>
-															</DropdownMenu>
-														</div>
-													</span>
+																<ChevronDownIcon aria-hidden="true" />
+															</Button>
+														</DropdownMenuTrigger>
+														<DropdownMenuContent
+															align="end"
+															className="max-w-37.5 min-w-fit"
+														>
+															<DropdownMenuGroup className="flex h-fit flex-wrap">
+																{iconsList?.map((icon: any) => {
+																	const Icon = icon.name
+																	return (
+																		<DropdownMenuItem
+																			className="p-[0.2rem]"
+																			key={icon.id}
+																			onClick={() => {
+																				setTepmState(!tepmState)
+																				sensor.icon = icon.id
+																			}}
+																		>
+																			<Icon className="text-muted-foreground h-4 w-4" />
+																		</DropdownMenuItem>
+																	)
+																})}
+															</DropdownMenuGroup>
+														</DropdownMenuContent>
+													</DropdownMenu>
 												) : (
 													<span className="table-cell text-center align-middle sm:h-22.5 sm:w-[30%]">
 														{sensor.icon

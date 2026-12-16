@@ -29,23 +29,31 @@ import {
 	getOwnedDeviceSchemasWithVersions,
 	updateDeviceSchemaVisibility,
 } from '~/db/models/device-schema.server'
-import { getProfileByUserId, updateProfile } from '~/db/models/profile.server'
+import {
+	getSettingsProfileByUserId,
+	updateProfile,
+} from '~/db/models/profile.server'
 import { getUserById } from '~/db/models/user.server'
 import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard'
 import {
 	AUTOSAVE_DELAY_MS,
 	useAutosaveFetcher,
 } from '~/hooks/use-autosave-fetcher'
+import { getPublicUrl } from '~/lib/public-url'
 import { getInitials } from '~/lib/strings'
+import { shouldRevalidateExceptRootPreferences } from '~/lib/root-preference-revalidation'
 import { requireUserId } from '~/services/session-service.server'
 import { AutosaveStatusText } from '~/components/autosave-status.text'
+import { UnsavedChangesBlocker } from '~/components/unsaved-changes-blocker'
+
+export { shouldRevalidateExceptRootPreferences as shouldRevalidate }
 
 export async function loader({ request }: Route.LoaderArgs) {
 	const userId = await requireUserId(request)
 
 	const [user, profile, deviceSchemas] = await Promise.all([
 		getUserById(userId),
-		getProfileByUserId(userId),
+		getSettingsProfileByUserId(userId),
 		getOwnedDeviceSchemasWithVersions(userId),
 	])
 
@@ -57,10 +65,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 		throw new Error('Username not found')
 	}
 
-	const publicProfileUrl = new URL(
+	const publicProfileUrl = getPublicUrl(
 		`/profile/${encodeURIComponent(user.name)}`,
-		request.url,
-	).toString()
+		request,
+	)
 
 	return {
 		profile,
@@ -68,10 +76,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 		deviceSchemas: deviceSchemas.map((schema) => ({
 			...schema,
 			versions: schema.versions.map((version) => {
-				const downloadUrl = new URL(
+				const downloadUrl = getPublicUrl(
 					`/resources/device-schema/${version.id}`,
-					request.url,
-				).toString()
+					request,
+				)
 
 				return {
 					...version,
@@ -125,7 +133,7 @@ export async function action({
 	request,
 }: Route.ActionArgs): Promise<SettingsProfileActionData> {
 	const userId = await requireUserId(request)
-	const profile = await getProfileByUserId(userId)
+	const profile = await getSettingsProfileByUserId(userId)
 
 	if (!profile || !userId) {
 		return {
@@ -359,7 +367,7 @@ export default function EditUserProfilePage({
 	}, [data.profile.displayName, data.profile.public, autosave.resetLastSaved])
 
 	const handlePublicChange = useCallback(
-		(checked: boolean) => {
+		async (checked: boolean) => {
 			setIsPublic(checked)
 
 			const nextValues = {
@@ -368,7 +376,7 @@ export default function EditUserProfilePage({
 			}
 
 			if (validateAutosave(nextValues)) {
-				autosave.submit(nextValues)
+				await autosave.submit(nextValues)
 			}
 		},
 		[autosave, displayName, validateAutosave],
@@ -398,6 +406,7 @@ export default function EditUserProfilePage({
 
 	return (
 		<div className="space-y-6">
+			<UnsavedChangesBlocker autosaveState={autosave.navigationState} />
 			<Card className="space-y-6">
 				<CardHeader>
 					<CardTitle>{t('profile_settings')}</CardTitle>
@@ -500,7 +509,11 @@ export default function EditUserProfilePage({
 							<Avatar className="h-full w-full">
 								<AvatarImage
 									className="aspect-auto h-full w-full rounded-full object-cover"
-									src={'/resources/file/' + data.profile.profileImage?.id}
+									src={
+										data.profile.image
+											? `/resources/profile-image/${data.profile.id}?v=${encodeURIComponent(data.profile.image)}`
+											: undefined
+									}
 								/>
 								<AvatarFallback>
 									{getInitials(data.profile?.displayName ?? '')}
