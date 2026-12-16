@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
 	Outlet,
 	useMatches,
+	useOutletContext,
 	type ShouldRevalidateFunctionArgs,
 } from 'react-router'
 import { type Route } from './+types/explore.$deviceId'
@@ -86,6 +87,7 @@ export default function DeviceId({ loaderData: data }: Route.ComponentProps) {
 		? true
 		: false
 	const [hoveredPoint, setHoveredPoint] = useState<number | null>(null)
+	const compact = useOutletContext<boolean>()
 
 	if (!data?.device && !data.sensors) {
 		return null
@@ -100,14 +102,19 @@ export default function DeviceId({ loaderData: data }: Route.ComponentProps) {
 					Array.isArray(data.device?.locations) &&
 					data.device.locations.length > 0 && (
 						<MobileOverviewLayer
+							compact={compact}
 							locations={data.device.locations.map((location) => ({
 								time: String(location.time),
 								geometry: location.geometry,
 							}))}
 						/>
 					)}
-				<DeviceDetailBox />
-				<Outlet />
+				<DeviceDetailBox
+					key={data.device?.id}
+					compact={compact}
+					showingSensor={isSensorView}
+				/>
+				<Outlet context={compact} />
 			</HoveredPointContext.Provider>
 		</>
 	)
