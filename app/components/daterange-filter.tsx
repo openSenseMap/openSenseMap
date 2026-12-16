@@ -8,6 +8,7 @@ import {
 	useLoaderData,
 	useLocation,
 	useNavigate,
+	useNavigation,
 	useSearchParams,
 } from 'react-router'
 
@@ -96,6 +97,7 @@ export function DateRangeFilter({ compact = false }: { compact?: boolean }) {
 	const [searchParams, setSearchParams] = useSearchParams()
 	const location = useLocation()
 	const navigate = useNavigate()
+	const navigation = useNavigation()
 	const { t, i18n } = useTranslation('graph')
 	const inputId = useId()
 
@@ -113,10 +115,12 @@ export function DateRangeFilter({ compact = false }: { compact?: boolean }) {
 	}, [loaderData])
 
 	const [date, setDate] = useState<DateRange | undefined>(initialDateRange)
+	const hasCompactDraft = compact && open && choice !== undefined
 
 	useEffect(() => {
+		if (hasCompactDraft) return
 		setDate(initialDateRange)
-	}, [initialDateRange])
+	}, [initialDateRange, hasCompactDraft])
 
 	useEffect(() => {
 		if (compact) return
@@ -345,6 +349,7 @@ export function DateRangeFilter({ compact = false }: { compact?: boolean }) {
 							className="h-11"
 							onClick={applyDateRange}
 							disabled={
+								navigation.state !== 'idle' ||
 								isInvalidRange ||
 								(choice !== 'default' && (!choice || !date?.from || !date.to))
 							}
