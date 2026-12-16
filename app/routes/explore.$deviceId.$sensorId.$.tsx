@@ -152,8 +152,9 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 	return {
 		device,
 		sensors: sensor2 ? [sensor1, sensor2] : [sensor1],
-		startDate,
-		endDate,
+		// The editor must reapply the same bounds used for the measurement query.
+		startDate: rangeStart?.toJSON() ?? null,
+		endDate: rangeEnd?.toJSON() ?? null,
 		aggregation,
 	}
 }
