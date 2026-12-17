@@ -5,7 +5,6 @@ import {
 	type ColumnDef,
 	type ColumnFiltersState,
 	type RowData,
-	type SortingState,
 	columnFilteringFeature,
 	columnVisibilityFeature,
 	createFilteredRowModel,
@@ -13,6 +12,7 @@ import {
 	createSortedRowModel,
 	filterFn_includesString,
 	flexRender,
+	functionalUpdate,
 	rowPaginationFeature,
 	rowSelectionFeature,
 	rowSortingFeature,
@@ -47,6 +47,10 @@ import {
 	TableHeader,
 	TableRow,
 } from '@/components/ui/table'
+import {
+	deviceTablePageSizes,
+	useDeviceTablePreferences,
+} from './use-device-table-preferences'
 
 export const customTableFeatures = tableFeatures({
 	rowSortingFeature,
@@ -71,46 +75,72 @@ interface DataTableProps<TData extends RowData, TValue extends CellData> {
 	columns: ColumnDef<CustomTableFeatures, RowData, TValue>[]
 	data: TData[]
 	getRowClassName?: (row: TData) => string
+	ownerId?: string
+	loginId: string | null
 }
 
-export function DataTable<TData extends RowData, TValue extends CellData>({
+export function DataTable<
+	TData extends RowData & { id: string },
+	TValue extends CellData,
+>({
 	columns,
 	data,
 	getRowClassName,
+	ownerId,
+	loginId,
 }: DataTableProps<TData, TValue>) {
-	const [sorting, setSorting] = React.useState<SortingState>([
-		{ id: 'createdAt', desc: true },
-	])
-	const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
-		[],
+	const {
+		sorting,
+		setSorting,
+		pageSize,
+		setPageSize,
+		nameFilter,
+		setNameFilter,
+	} = useDeviceTablePreferences(ownerId, loginId)
+	const [pagination, setPagination] = React.useState({ pageSize, pageIndex: 0 })
+	if (pagination.pageSize !== pageSize) {
+		setPagination({ pageSize, pageIndex: 0 })
+	}
+
+	const columnFilters = React.useMemo<ColumnFiltersState>(
+		() => (nameFilter ? [{ id: 'name', value: nameFilter }] : []),
+		[nameFilter],
 	)
 
 	const table = useTable({
 		features: customTableFeatures,
 		columns: columns as ColumnDef<CustomTableFeatures, TData, unknown>[],
 		data,
+		getRowId: (row) => row.id,
 		onSortingChange: setSorting,
-		onColumnFiltersChange: setColumnFilters,
+		onColumnFiltersChange: (update) => {
+			const filters = functionalUpdate(update, columnFilters)
+			const name = filters.find((filter) => filter.id === 'name')?.value
+			setNameFilter(typeof name === 'string' ? name : '')
+		},
+		onPaginationChange: (update) => {
+			const next = functionalUpdate(update, pagination)
+			if (next.pageSize !== pageSize) {
+				setPageSize(next.pageSize)
+			} else {
+				setPagination(next)
+			}
+		},
 		state: {
 			sorting,
 			columnFilters,
-		},
-		initialState: {
-			pagination: {
-				pageSize: 5,
-				pageIndex: 0,
-			},
+			pagination,
 		},
 		enableRowRangeSelection: false,
 	})
 
-	const tableColsWidth = [30, 30, 30, 40]
 	const { t } = useTranslation('data-table')
 
 	return (
 		<div className="w-full max-w-full min-w-0 overflow-hidden">
 			<div className="flex items-center py-4">
 				<Input
+					aria-label={t('filter_names')}
 					placeholder={t('filter_names')}
 					value={(table.getColumn('name')?.getFilterValue() as string) ?? ''}
 					onChange={(event) =>
@@ -125,16 +155,28 @@ export function DataTable<TData extends RowData, TValue extends CellData>({
 					<TableHeader>
 						{table.getHeaderGroups().map((headerGroup) => (
 							<TableRow key={headerGroup.id}>
-								{headerGroup.headers.map((header) => (
-									<TableHead key={header.id}>
-										{header.isPlaceholder
-											? null
-											: flexRender(
-													header.column.columnDef.header,
-													header.getContext(),
-												)}
-									</TableHead>
-								))}
+								{headerGroup.headers.map((header) => {
+									const sorted = header.column.getIsSorted()
+									return (
+										<TableHead
+											key={header.id}
+											aria-sort={
+												sorted === 'asc'
+													? 'ascending'
+													: sorted === 'desc'
+														? 'descending'
+														: undefined
+											}
+										>
+											{header.isPlaceholder
+												? null
+												: flexRender(
+														header.column.columnDef.header,
+														header.getContext(),
+													)}
+										</TableHead>
+									)
+								})}
 							</TableRow>
 						))}
 					</TableHeader>
@@ -147,11 +189,8 @@ export function DataTable<TData extends RowData, TValue extends CellData>({
 									data-state={row.getIsSelected() && 'selected'}
 									className={getRowClassName?.(row.original) ?? ''}
 								>
-									{row.getVisibleCells().map((cell, index) => (
-										<TableCell
-											key={cell.id}
-											style={{ width: `${tableColsWidth[index]}%` }}
-										>
+									{row.getVisibleCells().map((cell) => (
+										<TableCell key={cell.id}>
 											{flexRender(
 												cell.column.columnDef.cell,
 												cell.getContext(),
@@ -184,11 +223,14 @@ export function DataTable<TData extends RowData, TValue extends CellData>({
 								table.setPageSize(Number(value))
 							}}
 						>
-							<SelectTrigger className="border-input bg-background text-foreground h-8 w-16">
+							<SelectTrigger
+								aria-label={t('rows_per_page')}
+								className="border-input bg-background text-foreground h-8 w-16"
+							>
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								{[5, 10, 20, 30, 40, 50].map((item) => (
+								{deviceTablePageSizes.map((item) => (
 									<SelectItem key={item} value={item.toString()}>
 										{item}
 									</SelectItem>

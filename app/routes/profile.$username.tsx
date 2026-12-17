@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { redirect, useFetcher } from 'react-router'
 import { type Route } from './+types/profile.$username'
@@ -17,12 +17,14 @@ import { getPublicDeviceSchemasForUser } from '~/db/models/device-schema.server'
 import {
 	getProfileByUserId,
 	getProfileByUsername,
+	getProfileDeviceStats,
 	getProfileSensorCount,
 } from '~/db/models/profile.server'
 import { formatCount } from '~/lib/numbers'
 import { shouldRevalidateExceptRootPreferences } from '~/lib/root-preference-revalidation'
 import { getInitials } from '~/lib/strings'
-import { getUserId } from '~/services/session-service.server'
+import { cn } from '~/lib/utils'
+import { getLoginId, getUserId } from '~/services/session-service.server'
 import { claimDevice } from '~/services/transfer-service.server'
 import { userNameFromURl } from '~/services/user-service.server'
 import { useHydrated } from '~/hooks/use-hydrated'
@@ -51,7 +53,9 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 		return {
 			profile: null,
 			requestingUserId,
+			loginId: null,
 			sensorsCount: 0,
+			deviceStats: [],
 			deviceSchemas: [],
 		}
 	}
@@ -65,17 +69,23 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 		return redirect('/explore')
 	}
 
-	const [deviceSchemas, sensorsCount] = await Promise.all([
-		getPublicDeviceSchemasForUser(profile.userId),
-		getProfileSensorCount(
-			profile.user?.devices.map((device) => device.id) ?? [],
-		),
-	])
+	const isOwner = requestingUserId === profile.userId
+	const deviceIds = profile.user?.devices.map((device) => device.id) ?? []
+	const [deviceSchemas, sensorsCount, deviceStats, loginId] = await Promise.all(
+		[
+			getPublicDeviceSchemasForUser(profile.userId),
+			isOwner ? 0 : getProfileSensorCount(deviceIds),
+			isOwner ? getProfileDeviceStats(deviceIds) : [],
+			isOwner ? getLoginId(request) : null,
+		],
+	)
 
 	return {
 		profile,
 		requestingUserId,
+		loginId,
 		sensorsCount,
+		deviceStats,
 		deviceSchemas,
 	}
 }
@@ -138,9 +148,17 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function ProfilePage({ loaderData }: Route.ComponentProps) {
-	const { profile, requestingUserId, sensorsCount, deviceSchemas } = loaderData
+	const {
+		profile,
+		requestingUserId,
+		loginId,
+		sensorsCount,
+		deviceStats,
+		deviceSchemas,
+	} = loaderData
 	const measurementFetcher = useFetcher<typeof measurementEstimateLoader>()
 	const profileUserId = profile?.userId
+	const isOwner = !!profileUserId && requestingUserId === profileUserId
 	const measurementData = measurementFetcher.data
 	const estimatedMeasurementCount =
 		measurementData && measurementData.userId === profileUserId
@@ -154,24 +172,56 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
 	const loadMeasurementEstimate = measurementFetcher.load
 
 	useEffect(() => {
-		if (profileUserId) {
+		if (profileUserId && !isOwner) {
 			void loadMeasurementEstimate(
 				`/resources/profile-measurement-estimate/${encodeURIComponent(profileUserId)}`,
 			)
 		}
-	}, [profileUserId, loadMeasurementEstimate])
+	}, [profileUserId, isOwner, loadMeasurementEstimate])
 
 	const { t, i18n } = useTranslation('profile')
 	const columnsTranslation = useTranslation('data-table')
 	const hydrated = useHydrated()
 
-	const isOwner = !!profile?.userId && requestingUserId === profile.userId
+	const columns = useMemo(
+		() =>
+			getColumns(columnsTranslation, hydrated, { isOwner }) as ColumnDef<
+				CustomTableFeatures,
+				RowData,
+				unknown
+			>[],
+		[columnsTranslation, hydrated, isOwner],
+	)
+	const profileDevices = profile?.user?.devices
+	const devices = useMemo(() => {
+		const statsByDeviceId = new Map(
+			deviceStats.map((stats) => [stats.id, stats]),
+		)
+		return (profileDevices ?? []).map((device) => {
+			const stats = statsByDeviceId.get(device.id)
+			return {
+				...device,
+				sensorCount: stats?.sensorCount ?? 0,
+				lastMeasurementAt: stats?.lastMeasurementAt ?? null,
+			}
+		})
+	}, [profileDevices, deviceStats])
 
 	return (
 		<div className="bg-background text-foreground min-h-screen">
 			<NavBar />
-			<div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:flex-row lg:gap-8 lg:p-8 lg:pt-4">
-				<div className="border-border bg-card text-card-foreground flex w-full min-w-0 flex-col gap-6 rounded-xl border p-4 shadow-sm sm:p-6 lg:w-1/3">
+			<div
+				className={cn(
+					'flex w-full flex-col gap-6 p-4 sm:p-6 lg:gap-8 lg:p-8 lg:pt-4',
+					!isOwner && 'lg:flex-row',
+				)}
+			>
+				<div
+					className={cn(
+						'border-border bg-card text-card-foreground flex w-full min-w-0 flex-col gap-6 rounded-xl border p-4 shadow-sm sm:p-6',
+						!isOwner && 'lg:w-1/3',
+					)}
+				>
 					<div className="flex items-center gap-4">
 						<Avatar className="h-16 w-16 shrink-0">
 							{profile?.image ? (
@@ -201,67 +251,73 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
 						</div>
 					</div>
 
-					<div className="grid grid-cols-2 gap-4 md:pt-6">
-						<div className="border-border bg-muted/60 flex flex-col items-center rounded-lg border p-4">
-							<span className="text-primary text-2xl font-bold">
-								{formatCount(profile?.user?.devices.length || 0)}
-							</span>
-							<span className="text-sm text-gray-500 dark:text-gray-400">
-								{t('devices')}
-							</span>
-						</div>
-						<div className="border-border bg-muted/60 flex flex-col items-center rounded-lg border p-4">
-							<span className="text-primary text-2xl font-bold">
-								{formatCount(sensorsCount)}
-							</span>
-							<span className="text-sm text-gray-500 dark:text-gray-400">
-								{t('sensors')}
-							</span>
-						</div>
-						<div className="border-border bg-muted/60 flex flex-col items-center rounded-lg border p-4">
-							<div
-								className="text-primary text-2xl font-bold"
-								title={t('measurements_estimate_hint')}
-							>
-								{estimatedMeasurementCount === undefined ? (
-									<div role="status" aria-label={t('loading_measurements')}>
-										<Spinner />
-									</div>
-								) : estimatedMeasurementCount === null ? (
-									'—'
-								) : (
-									`≈${formatCount(estimatedMeasurementCount)}`
-								)}
+					{!isOwner && (
+						<div className="grid grid-cols-2 gap-4 md:pt-6">
+							<div className="border-border bg-muted/60 flex flex-col items-center rounded-lg border p-4">
+								<span className="text-primary text-2xl font-bold">
+									{formatCount(profile?.user?.devices.length || 0)}
+								</span>
+								<span className="text-sm text-gray-500 dark:text-gray-400">
+									{t('devices')}
+								</span>
 							</div>
-							<div className="flex flex-row items-center gap-1 text-sm text-gray-500 dark:text-gray-400">
-								{t('measurements')}
-								<Tooltip>
-									<TooltipTrigger aria-label={t('measurements')}>
-										<InfoIcon className="text-muted-foreground h-4 w-4" />
-									</TooltipTrigger>
-									<TooltipContent className="max-w-[32ch]">
-										<p>{t('measurements_estimate_hint')}</p>
-									</TooltipContent>
-								</Tooltip>
+							<div className="border-border bg-muted/60 flex flex-col items-center rounded-lg border p-4">
+								<span className="text-primary text-2xl font-bold">
+									{formatCount(sensorsCount)}
+								</span>
+								<span className="text-sm text-gray-500 dark:text-gray-400">
+									{t('sensors')}
+								</span>
+							</div>
+							<div className="border-border bg-muted/60 flex flex-col items-center rounded-lg border p-4">
+								<div
+									className="text-primary text-2xl font-bold"
+									title={t('measurements_estimate_hint')}
+								>
+									{estimatedMeasurementCount === undefined ? (
+										<div role="status" aria-label={t('loading_measurements')}>
+											<Spinner />
+										</div>
+									) : estimatedMeasurementCount === null ? (
+										'—'
+									) : (
+										`≈${formatCount(estimatedMeasurementCount)}`
+									)}
+								</div>
+								<div className="flex flex-row items-center gap-1 text-sm text-gray-500 dark:text-gray-400">
+									{t('measurements')}
+									<Tooltip>
+										<TooltipTrigger aria-label={t('measurements')}>
+											<InfoIcon className="text-muted-foreground h-4 w-4" />
+										</TooltipTrigger>
+										<TooltipContent className="max-w-[32ch]">
+											<p>{t('measurements_estimate_hint')}</p>
+										</TooltipContent>
+									</Tooltip>
+								</div>
 							</div>
 						</div>
-					</div>
+					)}
 				</div>
 
-				<div className="flex w-full max-w-full min-w-0 flex-col gap-6 lg:w-2/3">
+				<div
+					className={cn(
+						'flex w-full max-w-full min-w-0 flex-col gap-6',
+						!isOwner && 'lg:w-2/3',
+					)}
+				>
 					<div className="border-border bg-card text-card-foreground max-w-full min-w-0 overflow-hidden rounded-xl border p-4 shadow-sm sm:p-6">
 						<div className="text-primary mb-4 text-2xl font-semibold sm:text-3xl">
 							{t('devices')}
 						</div>
 
-						{profile?.user?.devices && (
+						{profileDevices && (
 							<DataTable
-								columns={
-									getColumns(columnsTranslation, hydrated, {
-										isOwner,
-									}) as ColumnDef<CustomTableFeatures, RowData, unknown>[]
-								}
-								data={profile.user.devices}
+								key={`${profile?.id}:${isOwner ? (loginId ?? 'owner') : 'public'}`}
+								columns={columns}
+								data={devices}
+								ownerId={isOwner ? profileUserId : undefined}
+								loginId={loginId}
 								getRowClassName={(device) =>
 									device.archivedAt
 										? 'opacity-60 bg-slate-100 dark:bg-slate-900/40'

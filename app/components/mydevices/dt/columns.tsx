@@ -2,10 +2,17 @@
 
 import {
 	createColumnHelper,
-	type RowData,
+	type Column,
 	type ColumnDef,
+	sortFn_basic,
 } from '@tanstack/react-table'
-import { ArrowUpDown, Ellipsis, LucideMapPin } from 'lucide-react'
+import {
+	ArrowDown,
+	ArrowUp,
+	ArrowUpDown,
+	Ellipsis,
+	LucideMapPin,
+} from 'lucide-react'
 import { type UseTranslationResponse } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -28,10 +35,35 @@ export type SenseBox = {
 	createdAt: Date
 	archivedAt: Date | null
 	model: Device['model']
-	// model: string;
+	sensorCount: number
+	lastMeasurementAt: Date | null
 }
 
-const colStyle = 'pl-0 dark:text-white'
+function SortableHeader({
+	column,
+	label,
+}: {
+	column: Pick<
+		Column<CustomTableFeatures, SenseBox, unknown>,
+		'getIsSorted' | 'toggleSorting'
+	>
+	label: string
+}) {
+	const sorted = column.getIsSorted()
+	const SortIcon =
+		sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown
+
+	return (
+		<Button
+			variant="ghost"
+			onClick={() => column.toggleSorting(sorted === 'asc')}
+			className="pl-0 dark:text-white"
+		>
+			{label}
+			<SortIcon className="ml-2 h-4 w-4" aria-hidden="true" />
+		</Button>
+	)
+}
 
 export function getColumns(
 	useTranslation: UseTranslationResponse<'data-table', any>,
@@ -42,36 +74,83 @@ export function getColumns(
 	const isOwner = opts?.isOwner ?? false
 
 	const columnHelper = createColumnHelper<CustomTableFeatures, SenseBox>()
+	const activityColumns = isOwner
+		? columnHelper.columns([
+				columnHelper.accessor(
+					(device) => {
+						if (device.lastMeasurementAt === null) return undefined
+						const date = new Date(device.lastMeasurementAt)
+						return Number.isFinite(date.getTime()) ? date : undefined
+					},
+					{
+						id: 'lastMeasurementAt',
+						sortFn: 'datetime',
+						sortUndefined: 'last',
+						header: ({ column }) => (
+							<SortableHeader column={column} label={t('last_measurement')} />
+						),
+						cell: ({ getValue }) => {
+							const date = getValue()
+							if (date === undefined) return t('no_measurements')
+							if (!hydrated) return null
+							return (
+								<time
+									className="whitespace-nowrap"
+									dateTime={date.toISOString()}
+								>
+									{date.toLocaleString(i18n.language, {
+										dateStyle: 'short',
+										timeStyle: 'short',
+									})}
+								</time>
+							)
+						},
+					},
+				),
+				columnHelper.accessor('sensorCount', {
+					sortFn: sortFn_basic,
+					header: ({ column }) => (
+						<SortableHeader column={column} label={t('sensor_count')} />
+					),
+					cell: ({ getValue }) => getValue().toLocaleString(i18n.language),
+				}),
+			])
+		: []
 
 	return columnHelper.columns([
 		columnHelper.accessor('name', {
-			header: ({ column }) => {
-				return (
-					<Button
-						variant="ghost"
-						onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
-						className={colStyle}
-					>
-						{t('name')}
-						<ArrowUpDown className="ml-2 h-4 w-4" />
-					</Button>
-				)
-			},
+			header: ({ column }) => (
+				<SortableHeader column={column} label={t('name')} />
+			),
 			cell: ({ row }) => {
 				const device = row.original
 				const isArchived = !!device.archivedAt
 
 				return (
 					<div className="flex items-center gap-2">
-						<span
-							className={
-								isArchived
-									? 'text-muted-foreground line-through opacity-70'
-									: ''
-							}
-						>
-							{device.name}
-						</span>
+						{isOwner ? (
+							<Link
+								to={
+									isArchived
+										? `/device/${device.id}/overview`
+										: `/device/${device.id}/edit/general`
+								}
+								prefetch="intent"
+								className="text-primary font-medium underline-offset-4 hover:underline"
+							>
+								{device.name}
+							</Link>
+						) : (
+							<span
+								className={
+									isArchived
+										? 'text-muted-foreground line-through opacity-70'
+										: undefined
+								}
+							>
+								{device.name}
+							</span>
+						)}
 						{isArchived ? (
 							<span className="text-muted-foreground rounded-md border px-2 py-0.5 text-xs">
 								{t('archived')}
@@ -83,55 +162,24 @@ export function getColumns(
 		}),
 		columnHelper.accessor('createdAt', {
 			sortFn: 'datetime',
-			header: ({ column }) => {
-				return (
-					<Button
-						variant="ghost"
-						className={colStyle}
-						onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
-					>
-						{t('createdAt')}
-						<ArrowUpDown className="ml-2 h-4 w-4" />
-					</Button>
-				)
-			},
+			header: ({ column }) => (
+				<SortableHeader column={column} label={t('createdAt')} />
+			),
 			cell: ({ row }) => {
 				const date = new Date(row.getValue('createdAt'))
 				return <div>{hydrated && date.toLocaleDateString(i18n.language)}</div>
 			},
 		}),
 		columnHelper.accessor('exposure', {
-			header: ({ column }) => {
-				return (
-					<Button
-						variant="ghost"
-						onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
-						className={colStyle}
-					>
-						{t('exposure')}
-						<ArrowUpDown className="ml-2 h-4 w-4" />
-					</Button>
-				)
-			},
+			header: ({ column }) => (
+				<SortableHeader column={column} label={t('exposure')} />
+			),
 			cell: ({ row }) => {
 				const exposure = row.original.exposure
 				return <div>{t(`exposure_values.${exposure}`)}</div>
 			},
 		}),
-		/*columnHelper.accessor("model", {
-    header: ({ column }) => {
-      return (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className={styleVal}
-        >
-          {t("model")}
-          <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      );
-    },
-  }, */
+		...activityColumns,
 		columnHelper.accessor('id', {
 			header: () => (
 				<div className="text-muted-foreground pl-0">{t('device_id')}</div>
