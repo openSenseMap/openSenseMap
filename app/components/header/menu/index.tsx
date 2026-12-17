@@ -1,12 +1,4 @@
-import {
-	LogIn,
-	LogOut,
-	User2,
-	Settings,
-	Compass,
-	PlusIcon,
-	Info,
-} from 'lucide-react'
+import { LogIn, LogOut, User2, Settings, Compass, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -26,7 +18,6 @@ import {
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import Spinner from '~/components/spinner'
-import { toast } from '~/components/ui/use-toast'
 import { useOptionalUser } from '~/utils'
 import { Button } from '~/components/ui/button'
 export default function Menu() {
@@ -166,12 +157,7 @@ export default function Menu() {
 									<Form
 										action="/logout"
 										method="post"
-										onSubmit={() => {
-											setOpen(false)
-											toast({
-												description: 'Successfully logged out.',
-											})
-										}}
+										reloadDocument
 										className="w-full cursor-pointer"
 									>
 										<input type="hidden" name="redirectTo" value={redirectTo} />
