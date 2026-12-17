@@ -97,11 +97,11 @@ export function DataTable<
 		nameFilter,
 		setNameFilter,
 	} = useDeviceTablePreferences(ownerId, loginId)
-	const [page, setPage] = React.useState({ pageSize, pageIndex: 0 })
-	const pagination = React.useMemo(
-		() => (page.pageSize === pageSize ? page : { pageSize, pageIndex: 0 }),
-		[page, pageSize],
-	)
+	const [pagination, setPagination] = React.useState({ pageSize, pageIndex: 0 })
+	if (pagination.pageSize !== pageSize) {
+		setPagination({ pageSize, pageIndex: 0 })
+	}
+
 	const columnFilters = React.useMemo<ColumnFiltersState>(
 		() => (nameFilter ? [{ id: 'name', value: nameFilter }] : []),
 		[nameFilter],
@@ -122,9 +122,8 @@ export function DataTable<
 			const next = functionalUpdate(update, pagination)
 			if (next.pageSize !== pageSize) {
 				setPageSize(next.pageSize)
-				setPage({ pageSize: next.pageSize, pageIndex: 0 })
 			} else {
-				setPage(next)
+				setPagination(next)
 			}
 		},
 		state: {

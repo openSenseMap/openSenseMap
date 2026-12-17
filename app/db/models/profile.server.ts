@@ -5,9 +5,9 @@ import {
 	eq,
 	inArray,
 	isNotNull,
-	max,
 	sql,
 	type ExtractTablesWithRelations,
+	type SQL,
 } from 'drizzle-orm'
 import { type PgTransaction } from 'drizzle-orm/pg-core'
 import { type PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js'
@@ -78,11 +78,23 @@ export async function getProfileDeviceStats(deviceIds: string[]) {
 		.limit(1)
 		.as('latest_measurement')
 
+	// Sensor metadata survives raw-data retention, but a backfill can leave
+	// it older than the newest reading still in the measurement table.
+	const cachedTime = sql`${sensor.lastMeasurement}->>'createdAt'`
+	const lastMeasurementAt: SQL<Date | null> = sql`
+		max(greatest(
+			${latestMeasurement.time},
+			case when ${sensor.lastMeasurement}->>'value' is not null
+				and pg_input_is_valid(${cachedTime}, 'timestamptz')
+			then (${cachedTime})::timestamptz end
+		))
+	`.mapWith(measurement.time)
+
 	return drizzleClient
 		.select({
 			id: sensor.deviceId,
 			sensorCount: count(),
-			lastMeasurementAt: max(latestMeasurement.time),
+			lastMeasurementAt,
 		})
 		.from(sensor)
 		.leftJoinLateral(latestMeasurement, sql`true`)
