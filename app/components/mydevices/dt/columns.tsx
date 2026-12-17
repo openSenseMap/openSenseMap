@@ -1,11 +1,8 @@
 'use client'
 
-import {
-	createColumnHelper,
-	type RowData,
-	type ColumnDef,
-} from '@tanstack/react-table'
-import { ArrowUpDown, Ellipsis, LucideMapPin } from 'lucide-react'
+import { createColumnHelper, type ColumnDef } from '@tanstack/react-table'
+import { ArrowUpDown, Ellipsis, LucideMapPin, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { type UseTranslationResponse } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -20,6 +17,7 @@ import {
 import { type Device } from '~/db/schema'
 import { DeviceIdCell } from './device-id-cell'
 import { type CustomTableFeatures } from './data-table'
+import { DeleteArchivedDeviceDialog } from './delete-archived-device-dialog'
 
 export type SenseBox = {
 	id: string
@@ -155,91 +153,119 @@ export function getColumns(
 			),
 			cell: ({ row }) => {
 				const device = row.original
-				const isArchived = !!device.archivedAt
-
-				if (isOwner)
-					return (
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<Button variant="ghost" className="h-8 w-8 p-0">
-									<span className="sr-only">Open menu</span>
-									<Ellipsis className="h-4 w-4" />
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent
-								align="end"
-								className="dark:bg-dark-background dark:text-dark-text"
-							>
-								<DropdownMenuLabel>{t('actions')}</DropdownMenuLabel>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem asChild>
-									<Link to={`/device/${device.id}/overview`} prefetch="intent">
-										{t('overview')}
-									</Link>
-								</DropdownMenuItem>
-								<DropdownMenuItem disabled={isArchived} asChild>
-									<Link to={`/explore/${device.id}`} prefetch="intent">
-										{t('show_on_map')}
-									</Link>
-								</DropdownMenuItem>
-								<DropdownMenuItem disabled={isArchived} asChild={!isArchived}>
-									{isArchived ? (
-										<span>{t('edit')}</span>
-									) : (
-										<Link
-											to={`/device/${device.id}/edit/general`}
-											prefetch="intent"
-										>
-											{t('edit')}
-										</Link>
-									)}
-								</DropdownMenuItem>
-								<DropdownMenuItem disabled={isArchived} asChild={!isArchived}>
-									{isArchived ? (
-										<span>{t('data_upload')}</span>
-									) : (
-										<Link
-											to={`/device/${device.id}/dataupload`}
-											prefetch="intent"
-										>
-											{t('data_upload')}
-										</Link>
-									)}
-								</DropdownMenuItem>
-								{((device.model?.toLowerCase() ?? '').indexOf('sensebox') >=
-									0 ||
-									(device.model?.toLowerCase() ?? '').indexOf('home') >= 0) && (
-									<DropdownMenuItem disabled={isArchived} asChild>
-										<a
-											href="https://sensebox.de/de/go-home"
-											target="_blank"
-											rel="noopener noreferrer"
-										>
-											{t('support')}
-										</a>
-									</DropdownMenuItem>
-								)}
-								<DropdownMenuItem
-									onClick={() => navigator.clipboard.writeText(device.id)}
-									className="cursor-pointer"
-								>
-									{t('copy_id')}
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
-					)
-				else
-					return (
-						<Link
-							to={`/explore/${device.id}`}
-							prefetch="intent"
-							title={t('show_on_map')}
-						>
-							<span className="sr-only">Show on map</span>
-							<LucideMapPin className="h-4 w-4" />
-						</Link>
-					)
+				return isOwner ? (
+					<OwnerDeviceActions key={device.id} device={device} t={t} />
+				) : (
+					<Link
+						to={`/explore/${device.id}`}
+						prefetch="intent"
+						title={t('show_on_map')}
+					>
+						<span className="sr-only">Show on map</span>
+						<LucideMapPin className="h-4 w-4" />
+					</Link>
+				)
 			},
 		}),
 	])
+}
+
+function OwnerDeviceActions({
+	device,
+	t,
+}: {
+	device: SenseBox
+	t: UseTranslationResponse<'data-table', any>['t']
+}) {
+	const isArchived = !!device.archivedAt
+	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+	const menuTriggerRef = useRef<HTMLButtonElement>(null)
+
+	return (
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<Button variant="ghost" className="h-8 w-8 p-0" ref={menuTriggerRef}>
+						<span className="sr-only">Open menu</span>
+						<Ellipsis className="h-4 w-4" />
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent
+					align="end"
+					onCloseAutoFocus={(event) => {
+						if (deleteDialogOpen) event.preventDefault()
+					}}
+					className="dark:bg-dark-background dark:text-dark-text"
+				>
+					<DropdownMenuLabel>{t('actions')}</DropdownMenuLabel>
+					<DropdownMenuSeparator />
+					<DropdownMenuItem asChild>
+						<Link to={`/device/${device.id}/overview`} prefetch="intent">
+							{t('overview')}
+						</Link>
+					</DropdownMenuItem>
+					<DropdownMenuItem disabled={isArchived} asChild>
+						<Link to={`/explore/${device.id}`} prefetch="intent">
+							{t('show_on_map')}
+						</Link>
+					</DropdownMenuItem>
+					<DropdownMenuItem disabled={isArchived} asChild={!isArchived}>
+						{isArchived ? (
+							<span>{t('edit')}</span>
+						) : (
+							<Link to={`/device/${device.id}/edit/general`} prefetch="intent">
+								{t('edit')}
+							</Link>
+						)}
+					</DropdownMenuItem>
+					<DropdownMenuItem disabled={isArchived} asChild={!isArchived}>
+						{isArchived ? (
+							<span>{t('data_upload')}</span>
+						) : (
+							<Link to={`/device/${device.id}/dataupload`} prefetch="intent">
+								{t('data_upload')}
+							</Link>
+						)}
+					</DropdownMenuItem>
+					{((device.model?.toLowerCase() ?? '').indexOf('sensebox') >= 0 ||
+						(device.model?.toLowerCase() ?? '').indexOf('home') >= 0) && (
+						<DropdownMenuItem disabled={isArchived} asChild>
+							<a
+								href="https://sensebox.de/de/go-home"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								{t('support')}
+							</a>
+						</DropdownMenuItem>
+					)}
+					<DropdownMenuItem
+						onClick={() => navigator.clipboard.writeText(device.id)}
+						className="cursor-pointer"
+					>
+						{t('copy_id')}
+					</DropdownMenuItem>
+					{isArchived && (
+						<>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem
+								className="text-destructive focus:text-destructive cursor-pointer gap-2"
+								onSelect={() => setDeleteDialogOpen(true)}
+							>
+								<Trash2 className="size-4" aria-hidden="true" />
+								{t('delete')}
+							</DropdownMenuItem>
+						</>
+					)}
+				</DropdownMenuContent>
+			</DropdownMenu>
+			{isArchived && deleteDialogOpen && (
+				<DeleteArchivedDeviceDialog
+					device={device}
+					onClose={() => setDeleteDialogOpen(false)}
+					onRestoreFocus={() => menuTriggerRef.current?.focus()}
+				/>
+			)}
+		</>
+	)
 }
