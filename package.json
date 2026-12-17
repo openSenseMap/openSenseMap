@@ -18,6 +18,7 @@
     "db:seed": "vpx ./scripts/db/seed.ts",
     "db:seed-integrations": "tsx ./scripts/db/seed-integrations",
     "db:seed-orphan-user": "tsx ./scripts/db/seed-orphan-user",
+    "report:weekly-devices": "node scripts/weekly-device-report.mjs",
     "email:dev": "email dev --dir app/emails",
     "components": "npx shadcn",
     "typegen": "react-router typegen",
