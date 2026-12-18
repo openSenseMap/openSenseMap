@@ -81,8 +81,8 @@
 	"current_password_incorret": "Current password is incorrect.",
 	"password_updated_successfully": "Password updated successfully.",
 
-	"delete_account_description": "Deleting your account permanently removes your profile, devices and sensor data. This action cannot be undone.",
-	"delete_account_forum": "If you have a linked forum account, we will request its anonymisation. Your published posts may remain visible.",
+	"delete_account_description": "Deleting your account permanently removes your profile and registered devices. This action cannot be undone.",
+	"delete_account_forum": "If you have a linked forum account, we will attempt to anonymise it. Your published posts may remain visible.",
 	"enter_password": "Enter your password",
 	"device_security": {
 		"warning_deactive_auth": "If you disable device security, anyone can send measurement data that is assigned to your device!",

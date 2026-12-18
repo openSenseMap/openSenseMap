@@ -78,8 +78,8 @@
 	"new_passwords_do_not_match": "Die neuen Passwörter stimmen nicht überein.",
 	"current_password_incorret": "Das aktuelle Passwort ist falsch.",
 	"password_updated_successfully": "Das Passwort wurde erfolgreich aktualisiert.",
-	"delete_account_description": "Wenn du dein Konto löschst, werden dein Profil, deine Geräte und deine Sensordaten dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
-	"delete_account_forum": "Hast du ein verknüpftes Forenkonto, veranlassen wir dessen Anonymisierung. Deine veröffentlichten Beiträge können sichtbar bleiben.",
+	"delete_account_description": "Wenn du dein Konto löschst, werden dein Profil und deine registrierten Geräte dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
+	"delete_account_forum": "Falls du ein verknüpftes Forenkonto hast, versuchen wir, es zu anonymisieren. Deine veröffentlichten Beiträge können sichtbar bleiben.",
 	"enter_password": "Gib dein Passwort ein",
 	"device_security": {
 		"warning_deactive_auth": "Wenn die Gerätesicherheit deaktiviert ist, kann jede Person Messdaten senden, die Ihrem Gerät zugewiesen sind!",
