@@ -14,6 +14,7 @@ import { drizzleClient } from '~/db.server'
 import { deleteDeviceImage, deleteProfileImage } from '~/lib/s3.server'
 import { logServerWarning } from '~/lib/sentry.server'
 import { type ThemePreference } from '~/lib/theme'
+import { anonymizeDiscourseUser } from '~/services/discourse-anonymization.server'
 
 export async function getUserById(id: User['id']) {
 	return drizzleClient.query.user.findFirst({
@@ -73,18 +74,19 @@ export async function deleteUserByEmail(email: User['email']) {
 		where: (user, { eq }) => eq(user.email, email),
 		columns: { id: true },
 	})
-	const imageKeys = userToDelete
-		? await getStoredImageKeys(userToDelete.id)
-		: { device: [], profile: null }
-	const result = await drizzleClient.delete(user).where(eq(user.email, email))
-	await cleanUpDeletedUserImages(imageKeys, userToDelete?.id)
-	return result
+	if (!userToDelete) return { count: 0 }
+	return deleteUserById(userToDelete.id)
 }
 
 export async function deleteUserById(id: User['id']) {
 	const imageKeys = await getStoredImageKeys(id)
 	const result = await drizzleClient.delete(user).where(eq(user.id, id))
-	await cleanUpDeletedUserImages(imageKeys, id)
+	if (result.count > 0) {
+		await Promise.all([
+			cleanUpDeletedUserImages(imageKeys, id),
+			anonymizeDiscourseUser(id),
+		])
+	}
 	return result
 }
 
@@ -108,7 +110,7 @@ async function getStoredImageKeys(userId: User['id']) {
 
 async function cleanUpDeletedUserImages(
 	imageKeys: Awaited<ReturnType<typeof getStoredImageKeys>>,
-	userId?: User['id'],
+	userId: User['id'],
 ) {
 	const cleanups = imageKeys.device.map(async (imageKey) => {
 		try {
@@ -117,7 +119,7 @@ async function cleanUpDeletedUserImages(
 			logServerWarning(
 				'Failed to delete device image after user deletion',
 				error,
-				{ 'user.id': userId ?? 'unknown' },
+				{ 'user.id': userId },
 			)
 		}
 	})
@@ -132,7 +134,7 @@ async function cleanUpDeletedUserImages(
 					logServerWarning(
 						'Failed to delete profile image after user deletion',
 						error,
-						{ 'user.id': userId ?? 'unknown' },
+						{ 'user.id': userId },
 					)
 				}
 			})(),

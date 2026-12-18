@@ -17,7 +17,7 @@ import {
 import { getCurrentEffectiveTos } from '~/db/models/tos.server'
 import {
 	createUser,
-	deleteUserByEmail,
+	deleteUserById,
 	getUserByEmail,
 	getUserById,
 	getUserByUsername,
@@ -425,10 +425,10 @@ export const deleteUser = async (
 	jwtString: string,
 ): Promise<boolean | 'unauthorized'> => {
 	const verifiedUser = await verifyLogin(user.email, password)
-	if (verifiedUser === null) return 'unauthorized'
+	if (verifiedUser?.id !== user.id) return 'unauthorized'
 	await revokeToken(user, jwtString)
-	const userSuccessfullyDeleted =
-		(await deleteUserByEmail(user.email)).count > 0
+	const deleted = await deleteUserById(verifiedUser.id)
+	if (deleted.count === 0) return false
 
 	const lng = (verifiedUser.language?.split('_')[0] as 'de' | 'en') ?? 'en'
 	await sendMail({
@@ -441,7 +441,7 @@ export const deleteUser = async (
 		}),
 	})
 
-	return userSuccessfullyDeleted
+	return true
 }
 
 /**

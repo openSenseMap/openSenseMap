@@ -6,6 +6,10 @@ import { drizzleClient, pg } from '~/db.server'
 
 export const BASE_URL = 'http://localhost:4200'
 
+// Test fixture cleanup must never use a real forum's admin credentials.
+process.env.DISCOURSE_API_KEY = ''
+process.env.DISCOURSE_API_USERNAME = ''
+
 beforeAll(async () => {
 	await seedTos(drizzleClient, {
 		version: 'test-current',
