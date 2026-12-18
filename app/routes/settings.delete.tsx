@@ -14,25 +14,14 @@ import {
 import { Label } from '~/components/ui/label'
 import { PasswordInput } from '~/components/ui/password-input'
 import { useToast } from '~/components/ui/use-toast'
-import {
-	deleteUserByEmail,
-	getUserByEmail,
-	verifyLogin,
-} from '~/db/models/user.server'
-import { getUserEmail, getUserId } from '~/services/session-service.server'
+import { deleteUserById, verifyLogin } from '~/db/models/user.server'
+import { isDiscourseAnonymizationEnabled } from '~/services/discourse-anonymization.server'
+import { getUser, requireUser } from '~/services/session-service.server'
 
 //*****************************************************
 export async function loader({ request }: Route.LoaderArgs) {
-	//* if user is not logged in, redirect to home
-	const userId = await getUserId(request)
-	if (!userId) return redirect('/')
-
-	//* get user email
-	const userEmail = await getUserEmail(request)
-	//* load user data
-	invariant(userEmail, `Email not found!`)
-	const userData = await getUserByEmail(userEmail)
-	return userData
+	if (!(await getUser(request))) return redirect('/')
+	return { anonymizeForumAccount: isDiscourseAnonymizationEnabled() }
 }
 
 //*****************************************************
@@ -45,13 +34,11 @@ export async function action({ request }: Route.ActionArgs) {
 
 	invariant(typeof passwordDelete === 'string', 'password must be a string')
 
-	const userEmail = await getUserEmail(request)
-	invariant(userEmail, `Email not found!`)
-
-	const user = await verifyLogin(userEmail, passwordDelete)
+	const user = await requireUser(request)
+	const verifiedUser = await verifyLogin(user.email, passwordDelete)
 
 	//* check if entered password is invalid
-	if (!user) {
+	if (verifiedUser?.id !== user.id) {
 		return data(
 			{
 				errors: {
@@ -64,13 +51,14 @@ export async function action({ request }: Route.ActionArgs) {
 	}
 
 	//* delete user
-	await deleteUserByEmail(user.email)
+	await deleteUserById(user.id)
 
 	return redirect('')
 }
 
 export default function EditUserProfilePage({
 	actionData,
+	loaderData,
 }: Route.ComponentProps) {
 	const [passwordDelVal, setPasswordVal] = useState('') //* to enable delete account button
 	//* To focus when an error occured
@@ -88,14 +76,17 @@ export default function EditUserProfilePage({
 			})
 			passwordDelRef.current?.focus()
 		}
-	}, [actionData, toast])
+	}, [actionData, toast, t])
 
 	return (
 		<Form method="post" className="space-y-6" noValidate>
 			<Card>
 				<CardHeader>
 					<CardTitle>{t('delete_account')}</CardTitle>
-					<CardDescription>{t('delete_account_description')}</CardDescription>
+					<CardDescription>
+						{t('delete_account_description')}{' '}
+						{loaderData.anonymizeForumAccount && t('delete_account_forum')}
+					</CardDescription>
 				</CardHeader>
 				<CardContent className="grid gap-4">
 					<div className="grid gap-2">

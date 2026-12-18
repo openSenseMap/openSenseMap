@@ -30,6 +30,8 @@ const schema = z.object({
 	MYBADGES_CLIENT_ID: z.string(),
 	MYBADGES_CLIENT_SECRET: z.string(),
 	DISCOURSE_URL: z.string().url(),
+	DISCOURSE_API_KEY: z.string().optional(),
+	DISCOURSE_API_USERNAME: z.string().optional(),
 	S3_ENDPOINT: z.string().url(),
 	S3_REGION: z.string().min(1),
 	S3_BUCKET: z.string().min(1),

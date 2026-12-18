@@ -55,6 +55,23 @@ You can create a copy of `.env.example`, rename it to `.env` and set the values.
 To run a local development version, adjust `OSEM_API_URL` to the one given
 above. Elevation lookup additionally requires a GPXZ API key.
 
+### Discourse account cleanup
+
+To anonymise linked forum accounts on deletion, set `DISCOURSE_URL` to the
+forum's HTTPS base URL and configure `DISCOURSE_API_USERNAME` and
+`DISCOURSE_API_KEY` on the server. Use a single-user admin key with only the
+`users:show`, `users:log_out` and `users:anonymize` scopes. Leaving both API
+credentials empty disables cleanup.
+
+After a settings, API or admin deletion, openSenseMap looks up the Discourse
+account by its SSO external ID, logs it out and requests anonymisation. Posts
+remain visible. Direct database deletions bypass this process.
+
+Failures and staff accounts require manual review. Configure a Sentry alert for
+`Discourse anonymisation requires manual review after account deletion` or
+monitor server warnings if Sentry is disabled. Check the recorded IDs and
+current SSO link before taking action. There are no automatic retries.
+
 ### Setup Steps
 
 1. Clone the repo: `git clone https://github.com/openSenseMap/openSenseMap`
