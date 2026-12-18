@@ -191,6 +191,7 @@ export const loader = async ({
 			lastMeasurement: meas.lastMeasurement
 				? {
 						...meas.lastMeasurement,
+						createdAt: new Date(meas.lastMeasurement.createdAt).toISOString(),
 						value:
 							typeof meas.lastMeasurement.value === 'number'
 								? String(meas.lastMeasurement.value)
