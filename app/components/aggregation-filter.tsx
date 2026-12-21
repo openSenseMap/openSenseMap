@@ -11,7 +11,7 @@ type Aggregation = {
 	label: string
 }
 
-const aggregations: Aggregation[] = [
+export const aggregations: Aggregation[] = [
 	{
 		value: 'raw',
 		label: 'Raw',

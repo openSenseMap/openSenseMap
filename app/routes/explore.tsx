@@ -52,6 +52,8 @@ import {
 	type FilterSpecification,
 } from 'maplibre-gl'
 import BoxMarker from '~/components/map/layers/cluster/box-marker'
+import { compactExploreQuery } from '~/components/device-detail/explore-panel'
+import { useMediaQuery } from '~/hooks/use-media-query'
 import {
 	createClusterMarker,
 	type ClusterFeature,
@@ -535,7 +537,8 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 			),
 		[devices, mapFilterSearch],
 	)
-	const outlet = useOutlet()
+	const compact = useMediaQuery(compactExploreQuery)
+	const outlet = useOutlet(compact)
 	const pendingUi = getExplorePendingUi({
 		navigationState: navigation.state,
 		currentLocation: location,

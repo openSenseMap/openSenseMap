@@ -11,8 +11,10 @@ interface SensorWithColor extends Sensor {
 
 export default function MobileBoxView({
 	sensors: initialSensors,
+	compact,
 }: {
 	sensors: SensorWithColor[]
+	compact: boolean
 }) {
 	const [sensors, setSensors] = useState<SensorWithColor[]>(initialSensors)
 
@@ -26,7 +28,7 @@ export default function MobileBoxView({
 	}
 
 	return (
-		<div className="absolute top-10 right-0 flex flex-col gap-4 p-4">
+		<div className="pointer-events-auto absolute top-10 right-0 flex flex-col gap-4 p-4">
 			{sensors.map((sensor, index) => (
 				<div key={index} className="flex flex-col items-center gap-4">
 					{index === 1 && sensors.length === 2 && (
@@ -38,7 +40,7 @@ export default function MobileBoxView({
 							<ArrowDownUp />
 						</Button>
 					)}
-					<SensorView sensor={sensor} index={index} />
+					<SensorView sensor={sensor} index={index} compact={compact} />
 				</div>
 			))}
 		</div>
@@ -48,9 +50,11 @@ export default function MobileBoxView({
 function SensorView({
 	sensor,
 	index,
+	compact,
 }: {
 	sensor: SensorWithColor
 	index: number
+	compact: boolean
 }) {
 	const { lowColor, highColor } = calculateColorRange(sensor.color) // Calculate dynamically
 
@@ -70,6 +74,7 @@ function SensorView({
 			{index < 1 && (
 				<MobileBoxLayer
 					sensor={sensor}
+					compact={compact}
 					key={sensor.id}
 					minColor={minColor}
 					maxColor={maxColor}

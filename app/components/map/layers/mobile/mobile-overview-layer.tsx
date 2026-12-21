@@ -10,6 +10,7 @@ import {
 	categorizeIntoTrips,
 } from '~/lib/mobile-box-helper'
 import { useTranslation } from 'react-i18next'
+import { compactExploreMapPadding } from '~/components/device-detail/explore-panel'
 
 const FIT_PADDING = 100
 
@@ -118,8 +119,10 @@ function generateColors(count: number): string[] {
 
 export default function MobileOverviewLayer({
 	locations,
+	compact,
 }: {
 	locations: LocationPoint[]
+	compact: boolean
 }) {
 	const { i18n } = useTranslation()
 	const dateTimeFormat = new Intl.DateTimeFormat(i18n.language, {
@@ -252,7 +255,7 @@ export default function MobileOverviewLayer({
 	}, [clusteredTrips])
 
 	useEffect(() => {
-		if (!mapRef || !sourceData) return
+		if (!mapRef || !sourceData?.features.length) return
 
 		const bounds = bbox(sourceData).slice(0, 4) as [
 			number,
@@ -261,14 +264,16 @@ export default function MobileOverviewLayer({
 			number,
 		]
 		mapRef.fitBounds(bounds, {
-			padding: {
-				top: FIT_PADDING,
-				bottom: FIT_PADDING,
-				left: 500,
-				right: FIT_PADDING,
-			},
+			padding: compact
+				? compactExploreMapPadding(mapRef.getContainer())
+				: {
+						top: FIT_PADDING,
+						bottom: FIT_PADDING,
+						left: 500,
+						right: FIT_PADDING,
+					},
 		})
-	}, [mapRef, sourceData])
+	}, [compact, mapRef, sourceData])
 
 	const handleHover = useCallback(
 		(event: any) => {
