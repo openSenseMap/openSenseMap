@@ -70,6 +70,30 @@ above. Elevation lookup additionally requires a GPXZ API key.
      this on a production database. It will delete all existing data.
 5. Run `vp run dev` to start the local server
 
+### Sensor threshold notifications
+
+After checking that `.env` points to your local database, apply the migrations
+with `vp run db:migrate`. Start the web app with `vp run dev` and run
+`vp run alerts:worker` in a separate terminal. For a single evaluation and
+delivery pass, run `vp run alerts:worker --once`.
+
+Sign in, open a device you own or a public device in Explore and select the bell
+on a sensor. Each account can save up to 25 rules, one per sensor. Settings →
+Notifications shows the latest 50 events and lets you edit, pause or delete
+rules. Deleting a rule also deletes its history.
+
+The worker polls about once a minute. Only new measurements after activation and
+at most 15 minutes old count. Pausing and resuming starts a fresh evaluation. A
+missing reading never ends an active alert. A unit change or loss of access
+stops evaluation. Recreate a rule after a unit change.
+
+The inbox records both triggers and recoveries. Optional email sends only
+triggers to the confirmed account address, grouped by recipient per batch. For
+local testing use the local SMTP sink or set `DISABLE_MAILING=true`. The worker
+retries failures at five-minute intervals, up to five attempts within an hour of
+the reading. A crash after SMTP acceptance can result in a duplicate. Set
+`OSEM_URL` to the public HTTPS host for email links outside local development.
+
 ### Linting and formatting
 
 This project uses [Vite+](https://viteplus.dev/) to run

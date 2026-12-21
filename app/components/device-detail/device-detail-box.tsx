@@ -31,6 +31,7 @@ import {
 	NavLink,
 } from 'react-router'
 import { MarkdownContent } from '../markdown-content'
+import { ThresholdDialog } from '../threshold-dialog'
 import SensorIcon from '../sensor-icon'
 import {
 	Accordion,
@@ -501,181 +502,114 @@ export default function DeviceDetailBox() {
 														sensors.map(
 															(sensor: SensorWithLatestMeasurement) => {
 																const sensorLink = createSensorLink(sensor.id)
-																if (sensorLink === '') {
-																	return (
-																		<Card
-																			key={sensor.id}
-																			className="flex h-full flex-col"
-																			onClick={() =>
-																				toast({
-																					title: t('sensor_limit_title'),
-																					description: t(
-																						'sensor_limit_description',
-																					),
-																					variant: 'destructive',
-																				})
-																			}
-																		>
-																			<label
-																				htmlFor={sensor.id}
-																				className="flex h-full cursor-pointer flex-col"
+																const canAlert =
+																	user &&
+																	data.device &&
+																	!data.device.archivedAt &&
+																	(isOwner || data.device.public)
+																const content = (
+																	<>
+																		<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+																			<CardTitle
+																				className="truncate text-sm font-medium"
+																				title={sensor.title || ''}
 																			>
-																				<input
-																					className="peer hidden"
-																					disabled={
-																						!sensorIds.has(sensor.id) &&
-																						sensorIds.size >= 2
-																							? true
-																							: false
-																					}
-																					type="checkbox"
-																					name="sensor"
-																					id={sensor.id}
-																					value={sensor.id}
-																					defaultChecked={sensorIds.has(
-																						sensor.id,
-																					)}
-																				/>
-																				<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-																					<CardTitle
-																						className="truncate text-sm font-medium"
-																						title={sensor.title || ''}
-																					>
-																						{sensor.title}
-																					</CardTitle>
-																					<SensorIcon
-																						title={sensor.title || ''}
-																						icon={sensor.icon}
-																						className="text-muted-foreground ml-2 h-4 w-4 shrink-0"
-																					/>
-																				</CardHeader>
-																				<CardContent className="grow">
-																					<div className="flex flex-row items-center space-x-2">
-																						<div className="text-2xl font-bold">
-																							{sensor.lastMeasurement?.value ??
-																								'–'}
-																						</div>
-																						<p className="text-muted-foreground text-xs">
-																							{sensor.unit}
-																						</p>
-																					</div>
-																				</CardContent>
-																				<Separator />
-																				<CardFooter className="justify-between px-6 py-3">
-																					<div className="flex items-center gap-1">
-																						<div
-																							className={
-																								sensor.status === 'active'
-																									? 'bg-light-green h-2 w-2 rounded-full'
-																									: 'h-2 w-2 rounded-full bg-red-500'
-																							}
-																						></div>
-																						<p className="text-muted-foreground text-xs">
-																							{sensor.lastMeasurement
-																								? dateDiffToNowInWords(
-																										i18n.language,
-																										new Date(
-																											sensor.lastMeasurement
-																												.createdAt,
-																										),
-																									)
-																								: t('no_recent_data')}
-																						</p>
-																					</div>
-																				</CardFooter>
-																			</label>
-																		</Card>
-																	)
-																}
-																return (
-																	<NavLink
-																		key={sensor.id}
-																		to={sensorLink}
-																		className={({ isPending }) =>
-																			clsx(
-																				'h-full transition-opacity',
-																				isPending &&
-																					'pointer-events-none opacity-50',
-																			)
-																		}
-																	>
-																		<Card
-																			key={sensor.id}
+																				{sensor.title}
+																			</CardTitle>
+																			<SensorIcon
+																				title={sensor.title || ''}
+																				icon={sensor.icon}
+																				className="text-muted-foreground ml-2 h-4 w-4 shrink-0"
+																			/>
+																		</CardHeader>
+																		<CardContent className="grow">
+																			<div className="flex flex-row items-center space-x-2">
+																				<div className="text-2xl font-bold">
+																					{sensor.lastMeasurement?.value ?? '–'}
+																				</div>
+																				<p className="text-muted-foreground text-xs">
+																					{sensor.unit}
+																				</p>
+																			</div>
+																		</CardContent>
+																		<Separator />
+																		<CardFooter
 																			className={clsx(
-																				'flex h-full flex-col',
-																				isSensorActive(sensor.id),
+																				'justify-between px-6 py-3',
+																				canAlert && 'pr-12',
 																			)}
 																		>
-																			<label
-																				htmlFor={sensor.id}
-																				className="flex h-full cursor-pointer flex-col"
-																			>
-																				<input
-																					className="peer hidden"
-																					disabled={
-																						!sensorIds.has(sensor.id) &&
-																						sensorIds.size >= 2
-																							? true
-																							: false
+																			<div className="flex items-center gap-1">
+																				<div
+																					className={
+																						sensor.status === 'active'
+																							? 'bg-light-green h-2 w-2 rounded-full'
+																							: 'h-2 w-2 rounded-full bg-red-500'
 																					}
-																					type="checkbox"
-																					name="sensor"
-																					id={sensor.id}
-																					value={sensor.id}
-																					defaultChecked={sensorIds.has(
-																						sensor.id,
-																					)}
+																				></div>
+																				<p className="text-muted-foreground text-xs">
+																					{sensor.lastMeasurement
+																						? dateDiffToNowInWords(
+																								i18n.language,
+																								new Date(
+																									sensor.lastMeasurement
+																										.createdAt,
+																								),
+																							)
+																						: t('no_recent_data')}
+																				</p>
+																			</div>
+																		</CardFooter>
+																	</>
+																)
+																return (
+																	<Card
+																		key={sensor.id}
+																		className={clsx(
+																			'relative flex h-full flex-col',
+																			isSensorActive(sensor.id),
+																		)}
+																	>
+																		{sensorLink ? (
+																			<NavLink
+																				to={sensorLink}
+																				className={({ isPending }) =>
+																					clsx(
+																						'flex h-full flex-col transition-opacity',
+																						isPending &&
+																							'pointer-events-none opacity-50',
+																					)
+																				}
+																			>
+																				{content}
+																			</NavLink>
+																		) : (
+																			<div
+																				className="flex h-full cursor-pointer flex-col"
+																				onClick={() =>
+																					toast({
+																						title: t('sensor_limit_title'),
+																						description: t(
+																							'sensor_limit_description',
+																						),
+																						variant: 'destructive',
+																					})
+																				}
+																			>
+																				{content}
+																			</div>
+																		)}
+																		{canAlert && (
+																			<div className="absolute right-2 bottom-1">
+																				<ThresholdDialog
+																					sensorId={sensor.id}
+																					name={data.device!.name}
+																					title={sensor.title}
+																					unit={sensor.unit}
 																				/>
-																				<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-																					<CardTitle
-																						className="truncate text-sm font-medium"
-																						title={sensor.title || ''}
-																					>
-																						{sensor.title}
-																					</CardTitle>
-																					<SensorIcon
-																						title={sensor.title || ''}
-																						icon={sensor.icon}
-																						className="text-muted-foreground ml-2 h-4 w-4 shrink-0"
-																					/>
-																				</CardHeader>
-																				<CardContent className="grow">
-																					<div className="flex flex-row items-center space-x-2">
-																						<div className="text-2xl font-bold">
-																							{sensor.lastMeasurement?.value ??
-																								'–'}
-																						</div>
-																						<p className="text-muted-foreground text-xs">
-																							{sensor.unit}
-																						</p>
-																					</div>
-																				</CardContent>
-																				<Separator />
-																				<CardFooter className="justify-between px-6 py-3">
-																					<div className="flex items-center gap-1">
-																						<div
-																							className={
-																								sensor.status === 'active'
-																									? 'bg-light-green h-2 w-2 rounded-full'
-																									: 'h-2 w-2 rounded-full bg-red-500'
-																							}
-																						></div>
-																						<p className="text-muted-foreground text-xs">
-																							{sensor.lastMeasurement
-																								? dateDiffToNowInWords(
-																										i18n.language,
-																										new Date(
-																											sensor.lastMeasurement
-																												.createdAt,
-																										),
-																									)
-																								: t('no_recent_data')}
-																						</p>
-																					</div>
-																				</CardFooter>
-																			</label>
-																		</Card>
-																	</NavLink>
+																			</div>
+																		)}
+																	</Card>
 																)
 															},
 														)}

@@ -372,6 +372,13 @@
       "when": 1796990349640,
       "tag": "0052_restore_legacy_device_models",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797843522384,
+      "tag": "0053_threshold_notifications",
+      "breakpoints": true
     }
   ]
 }

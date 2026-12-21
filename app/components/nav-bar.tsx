@@ -81,7 +81,7 @@ export function NavBar() {
 								</DropdownMenuContent>
 							</DropdownMenu>
 
-							<div className="px-8">
+							<div className="flex items-center gap-2 sm:px-8">
 								<Menu />
 							</div>
 						</>

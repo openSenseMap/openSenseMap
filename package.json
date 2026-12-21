@@ -9,6 +9,7 @@
     "build:drizzle": "vp run db:generate",
     "build:react-router": "react-router build",
     "start": "cross-env NODE_ENV=production NODE_OPTIONS=--import=./instrument.server.mjs react-router-serve ./build/server/index.js",
+    "alerts:worker": "tsx scripts/threshold-worker.ts",
     "db:check": "drizzle-kit check",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",

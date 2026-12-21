@@ -8,7 +8,7 @@ export default function SettingsLayoutPage() {
 	// get current tab from the URL
 	const currentTab = location.pathname.split('/')[2] || 'account'
 
-	const { t } = useTranslation('settings')
+	const { t } = useTranslation(['settings', 'notifications'])
 
 	return (
 		<div className="bg-background text-foreground min-h-screen">
@@ -30,6 +30,11 @@ export default function SettingsLayoutPage() {
 									</Link>
 								</TabsTrigger>
 
+								<TabsTrigger value="notifications" className="shrink-0" asChild>
+									<Link to="/settings/notifications" prefetch="intent">
+										{t('notifications:heading')}
+									</Link>
+								</TabsTrigger>
 								<TabsTrigger value="preferences" className="shrink-0" asChild>
 									<Link to="/settings/preferences" prefetch="intent">
 										{t('preferences')}

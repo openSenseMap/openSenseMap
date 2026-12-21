@@ -25,6 +25,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { NotificationBell } from '~/components/notification-bell'
 import Spinner from '~/components/spinner'
 import { toast } from '~/components/ui/use-toast'
 import { useOptionalUser } from '~/utils'
@@ -46,6 +47,7 @@ export default function Menu() {
 
 	return (
 		<>
+			{user && <NotificationBell key={user.id} />}
 			<DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
 				<DropdownMenuTrigger asChild>
 					<div className="pointer-events-auto box-border h-10 w-10">
