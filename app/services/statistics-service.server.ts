@@ -1,44 +1,39 @@
-import { and, count, gt, lt, sql } from 'drizzle-orm'
-import { measurement } from '~/db/schema'
-import { drizzleClient } from '~/db.server'
+import { pg } from '~/db.server'
 
-export const getApproximateRowCount = async (tableName: string) => {
-	const [count] = await drizzleClient.execute(
-		sql`SELECT * FROM approximate_row_count(${tableName});`,
-	)
-
-	return Number(count.approximate_row_count)
+export async function getApproximateRowCount(
+	tableName: string,
+	signal?: AbortSignal,
+) {
+	const [row] =
+		await pg`SELECT approximate_row_count(${tableName}::regclass) AS total`.signal(
+			signal,
+		)
+	return Number(row.total)
 }
 
-/**
- *
- * @param humanReadable
- */
-export const getStatistics = async (humanReadable: boolean = false) => {
-	const rowCountTimeBucket = async (
-		table: any, // Ideally, this should be the actual table type, but TypeScript can't infer it generically
-		timeColumn: any,
-		intervalMillis: number,
-	) => {
-		const result = await drizzleClient
-			.select({ count: count() })
-			.from(table)
-			.where(
-				and(
-					gt(table[timeColumn], new Date(Date.now() - intervalMillis)),
-					lt(table[timeColumn], new Date()),
-				),
-			)
-		const [rowCount] = result
-		return Number(rowCount.count)
-	}
-
-	const results = await Promise.all([
-		getApproximateRowCount('device'),
-		getApproximateRowCount('measurement'),
-		rowCountTimeBucket(measurement, 'time', 60000),
+export function getStatistics(
+	humanReadable?: false,
+	signal?: AbortSignal,
+): Promise<number[]>
+export function getStatistics(
+	humanReadable: true,
+	signal?: AbortSignal,
+): Promise<string[]>
+export function getStatistics(
+	humanReadable: boolean,
+	signal?: AbortSignal,
+): Promise<number[] | string[]>
+export async function getStatistics(
+	humanReadable = false,
+	signal?: AbortSignal,
+) {
+	const [devices, measurements, [lastMinute]] = await Promise.all([
+		getApproximateRowCount('device', signal),
+		getApproximateRowCount('measurement', signal),
+		pg`SELECT count(*) AS total FROM measurement
+			WHERE time > now() - interval '1 minute' AND time < now()`.signal(signal),
 	])
-
+	const results = [devices, measurements, Number(lastMinute.total)]
 	if (humanReadable) {
 		const format = new Intl.NumberFormat(undefined, { notation: 'compact' })
 		return results.map((r) => format.format(r))

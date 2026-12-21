@@ -70,6 +70,55 @@ above. Elevation lookup additionally requires a GPXZ API key.
      this on a production database. It will delete all existing data.
 5. Run `vp run dev` to start the local server
 
+### Optional read-only MCP endpoint
+
+Set `MCP_PUBLIC_ORIGIN=http://localhost:3000` in your local `.env` and restart
+the app. Leave it unset to disable MCP. In a client that supports Streamable
+HTTP, add `http://localhost:3000/api/mcp` as a server. Select **Model Context
+Protocol (MCP)** at `/docs` for the configured URL and tool descriptions. The
+client supplies the model. The endpoint needs no API key and only returns
+station data for boxes marked public that have not been archived.
+
+Try asking “Which outdoor stations within 5 km of 51.96° N, 7.63° E measured
+PM2.5 in the past hour?” The corresponding `search_boxes` arguments are
+
+```json
+{
+	"near": { "latitude": 51.96, "longitude": 7.63, "radiusMeters": 5000 },
+	"phenomenon": "pm25",
+	"exposure": "outdoor",
+	"maxAgeMinutes": 60,
+	"limit": 5
+}
+```
+
+- `search_boxes` accepts a name, tag, exposure, phenomenon ID or alias,
+  freshness threshold, and either `near` or `bbox` (west, south, east, north).
+  Use `mode: "count"` for the exact number of matching stations. List mode
+  returns up to 20 stations and previews five matching sensors per station. When
+  `hasMoreSensors` is true, use `get_box_info` for the full sensor list.
+- `get_box_info` takes a `boxId`. It returns 20 sensors at a time. Pass
+  `nextSensorOffset` as `sensorOffset` for the next page. A reading older than
+  `maxAgeMinutes` (default 1440) is marked stale.
+- `get_sensor_data` takes a `boxId`, `sensorId`, optional ISO timestamps `from`
+  (inclusive) and `to` (exclusive), and `resolution`. The default is hourly
+  buckets for the past 24 hours. Choose `raw` for individual measurements (up to
+  48 hours), `10m`, `1h`, `1d` for UTC buckets or `summary` for one summary over
+  retained raw measurements (up to 31 days). Requests over 200 points return an
+  error. Empty buckets appear in `missingBuckets`. Buckets available only as
+  continuous aggregates have unknown observation times and sample counts. Values
+  retain the original sensor unit.
+- `get_platform_stats` reports estimated device and measurement totals across
+  the platform and the last minute's measurement count.
+
+Use the external origin including scheme and port, without a path. Requests with
+a different Origin are denied. The endpoint accepts POST bodies up to 16 KiB,
+allows four concurrent queries per process and cancels queries after five
+seconds. Each process accepts 600 requests per minute, with 60 per client. All
+callers share one anonymous quota unless `MCP_TRUST_PROXY=true`. Only enable
+that setting if all traffic comes through a trusted proxy that overwrites
+`X-Real-IP`. Monitor `osem_mcp_tool_duration_seconds` at `/metrics`.
+
 ### Linting and formatting
 
 This project uses [Vite+](https://viteplus.dev/) to run

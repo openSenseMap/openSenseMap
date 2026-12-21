@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
+import { getMcpOrigin, tools } from '~/mcp/config.server'
 import SwaggerUI from 'swagger-ui-react'
 import 'swagger-ui-react/swagger-ui.css'
 import { createDocument } from 'zod-openapi'
@@ -34,20 +35,19 @@ export const loader = () => {
 
 	const integration = createDocument({ ...generateIntegrationApiSpec() })
 
-	return { spec: doc, integrationSpec: integration }
+	const origin = getMcpOrigin()
+	return {
+		spec: doc,
+		integrationSpec: integration,
+		mcp: origin ? { endpoint: origin + '/api/mcp', tools } : null,
+	}
 }
 
 export default function ApiDocumentation({ loaderData }: Route.ComponentProps) {
-	const { spec, integrationSpec } = loaderData
-	const [currentSpec, setCurrentSpec] = useState(spec)
-
-	const handleSpecSelect = useCallback(
-		(value: string): void => {
-			if (value === spec.info.title) setCurrentSpec(spec)
-			if (value === integrationSpec.info.title) setCurrentSpec(integrationSpec)
-		},
-		[setCurrentSpec, spec, integrationSpec],
-	)
+	const { spec, integrationSpec, mcp } = loaderData
+	const [selected, setSelected] = useState(spec.info.title)
+	const currentSpec =
+		selected === integrationSpec.info.title ? integrationSpec : spec
 
 	return (
 		<main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6">
@@ -61,11 +61,7 @@ export default function ApiDocumentation({ loaderData }: Route.ComponentProps) {
 			</div>
 			<div className="flex flex-col items-stretch justify-center gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
 				<p className="shrink-0">Choose API:</p>
-				<Select
-					value={currentSpec.info.title}
-					onValueChange={handleSpecSelect}
-					name="spec"
-				>
+				<Select value={selected} onValueChange={setSelected} name="spec">
 					<SelectTrigger className="w-full min-w-0 sm:w-auto sm:max-w-full [&>span]:truncate">
 						<SelectValue />
 					</SelectTrigger>
@@ -77,16 +73,50 @@ export default function ApiDocumentation({ loaderData }: Route.ComponentProps) {
 						<SelectItem value={integrationSpec.info.title}>
 							Integration Service Contract
 						</SelectItem>
+						{mcp && (
+							<SelectItem value="mcp">Model Context Protocol (MCP)</SelectItem>
+						)}
 					</SelectContent>
 				</Select>
 			</div>
 			<div className="max-w-full min-w-0 overflow-x-auto">
-				<SwaggerUI
-					spec={currentSpec}
-					docExpansion="list"
-					defaultModelsExpandDepth={1}
-					deepLinking={true}
-				/>
+				{selected === 'mcp' && mcp ? (
+					<section className="mx-auto max-w-3xl space-y-5 py-6">
+						<h1 className="text-2xl font-semibold">Connect an MCP client</h1>
+						<p>
+							Add this URL as a Streamable HTTP server in your assistant. Public
+							reads require no API key. Only explicitly public, unarchived
+							stations appear.
+						</p>
+						<pre className="overflow-auto rounded-lg bg-zinc-100 p-4 text-sm dark:bg-zinc-800">
+							<code>{mcp.endpoint}</code>
+						</pre>
+						<p>
+							Try asking “Which outdoor stations within 5 km of 51.96° N, 7.63°
+							E measured PM2.5 in the last hour? Show the closest station’s
+							hourly readings for the past day.”
+						</p>
+						<h2 className="text-xl font-semibold">Read-only tools</h2>
+						<dl className="space-y-4">
+							{Object.entries(mcp.tools).map(([name, description]) => (
+								<div key={name}>
+									<dt className="font-mono font-semibold">{name}</dt>
+									<dd>{description}</dd>
+								</div>
+							))}
+						</dl>
+						<a className="inline-block underline" href="/phenomenon-catalog">
+							Browse phenomenon IDs and aliases
+						</a>
+					</section>
+				) : (
+					<SwaggerUI
+						spec={currentSpec}
+						docExpansion="list"
+						defaultModelsExpandDepth={1}
+						deepLinking={true}
+					/>
+				)}
 			</div>
 		</main>
 	)
