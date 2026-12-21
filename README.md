@@ -70,6 +70,104 @@ above. Elevation lookup additionally requires a GPXZ API key.
      this on a production database. It will delete all existing data.
 5. Run `vp run dev` to start the local server
 
+### Optional read-only MCP endpoint
+
+Set `MCP_PUBLIC_ORIGIN=http://localhost:3000` in your local `.env` and restart
+the app. Leave it unset to disable MCP. In a client that supports Streamable
+HTTP, add `http://localhost:3000/api/mcp` as a server. Select **Model Context
+Protocol (MCP)** at `/docs` for the configured URL and tool descriptions. The
+client supplies the model. The endpoint needs no API key and only returns
+station data for boxes marked public that have not been archived.
+
+Try asking “Which outdoor stations within 5 km of 51.96° N, 7.63° E measured
+PM2.5 in the past hour?” The corresponding `search_boxes` arguments are
+
+```json
+{
+	"near": { "latitude": 51.96, "longitude": 7.63, "radiusMeters": 5000 },
+	"phenomenon": "pm25",
+	"exposure": "outdoor",
+	"maxAgeMinutes": 60,
+	"limit": 5
+}
+```
+
+- `search_boxes` accepts a name, tag, exposure, phenomenon ID or alias,
+  freshness threshold, and either `near` or `bbox` (west, south, east, north).
+  Use `mode: "count"` for the exact number of matching stations. List mode
+  returns up to 20 stations and previews five matching sensors per station. When
+  `hasMoreSensors` is true, use `get_box_info` for the full sensor list.
+- `get_box_info` takes a `boxId`. It returns 20 sensors at a time. Pass
+  `nextSensorOffset` as `sensorOffset` for the next page. A reading older than
+  `maxAgeMinutes` (default 1440) is marked stale.
+- `get_sensor_data` takes a `boxId`, `sensorId`, optional ISO timestamps `from`
+  (inclusive) and `to` (exclusive), and `resolution`. The default is hourly
+  buckets for the past 24 hours. Choose `raw` for individual measurements (up to
+  48 hours), `10m`, `1h`, `1d` for UTC buckets or `summary` for one summary over
+  retained raw measurements (up to 31 days). Requests over 200 points return an
+  error. Empty buckets appear in `missingBuckets`. Buckets available only as
+  continuous aggregates have unknown observation times and sample counts. Values
+  retain the original sensor unit.
+- `get_platform_stats` reports estimated device and measurement totals across
+  the platform and the last minute's measurement count.
+- `export_data` takes a `boxId`, `sensorId`, inclusive `from`, exclusive `to`
+  and `format` (`csv` by default, or `json`). It returns a download URL, unit,
+  retained row count and first and last row timestamps. No rows means a null
+  URL. Split requests longer than 31 days or larger than 100,000 rows.
+
+Open the returned URL to stream `observedAt` and `value` from
+`GET /api/mcp/download`. A missing value appears as an empty CSV cell or JSON
+null. Each request checks current public access and reads the database again.
+New readings or retention can change the result. Check the response against
+`X-Row-Count` and discard interrupted downloads. Each process permits two
+simultaneous downloads for up to 30 seconds each. No export files are stored.
+
+#### Historical archive
+
+Set `MCP_ARCHIVE_ORIGIN` to the origin of a trusted public daily archive for
+this instance and restart to enable two additional tools. Use HTTPS or a local
+HTTP preview such as `http://127.0.0.1:8080`. The archive will receive the
+public box ID, sanitized current name, date and requested sensor ID. No archive
+requests are made when this setting is absent.
+
+- `archive_get_box_data` takes a `boxId` and a completed UTC `date` such as
+  `2025-01-01`. It lists up to 20 sensor IDs and units per page. Continue with
+  `sensorOffset` as for `get_box_info`.
+- `archive_get_sensor_data` takes a `boxId`, `sensorId`, inclusive `from` and
+  exclusive `to` over at most seven completed UTC days. Both IDs must match the
+  local public station and the daily metadata. Results include daily and overall
+  statistics for available readings. Set `includeReadings` to true for up to 200
+  individual observations. Each `fullDayCsv` link covers its entire UTC day even
+  if the requested interval is shorter.
+
+For example, after checking the IDs, ask “Compare the daily PM2.5 averages for
+this sensor from 2025-01-01T00:00:00Z to 2025-01-04T00:00:00Z. Identify any
+missing files and include links to the daily CSVs.”
+
+Check `fileCoverage` and each day's status before interpreting the summary.
+Missing metadata can also mean the box was renamed. The reader uses the current
+station name for the directory and never guesses a different ID. When metadata
+includes a count, the reader checks it against the full daily CSV. A count
+mismatch, changed units, ambiguous ID or upstream failure returns a tool error.
+Each call reads one file at a time with a 15-second deadline, 128 KiB per
+metadata file, 1 MiB per CSV and 4 MiB total after decompression.
+
+#### Limits and tests
+
+Use the external origin including scheme and port, without a path. Requests with
+a different Origin are denied. The endpoint accepts POST bodies up to 16 KiB,
+allows four concurrent tool calls per process and cancels local queries after
+five seconds. MCP requests and downloads share a limit of 600 requests per
+minute per process, with 60 per client. All callers share one anonymous quota
+unless `MCP_TRUST_PROXY=true`. Only enable that setting if all traffic comes
+through a trusted proxy that overwrites `X-Real-IP`. Monitor
+`osem_mcp_tool_duration_seconds` at `/metrics`.
+
+Run `vp test run --config tests/mcp/vitest.config.ts` for the SDK and download
+tests with isolated fixtures. With the local test database configured, run
+`vp test run tests/db/models/public-observations.server.spec.ts` to exercise
+PostGIS, TimescaleDB and the measurement cursor.
+
 ### Linting and formatting
 
 This project uses [Vite+](https://viteplus.dev/) to run

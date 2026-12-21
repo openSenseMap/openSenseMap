@@ -2,6 +2,7 @@ import client from 'prom-client'
 
 type Metrics = {
 	register: client.Registry
+	mcpToolDurationSeconds: client.Histogram<'tool' | 'outcome'>
 	httpRequestsTotal: client.Counter<'method' | 'status_code'>
 	httpRequestDurationSeconds: client.Histogram<'method' | 'status_code'>
 }
@@ -33,7 +34,15 @@ function createMetrics(): Metrics {
 		registers: [register],
 	})
 
+	const mcpToolDurationSeconds = new client.Histogram({
+		name: 'osem_mcp_tool_duration_seconds',
+		help: 'Duration and outcome of MCP tool calls',
+		labelNames: ['tool', 'outcome'],
+		registers: [register],
+	})
+
 	return {
+		mcpToolDurationSeconds,
 		register,
 		httpRequestsTotal,
 		httpRequestDurationSeconds,
