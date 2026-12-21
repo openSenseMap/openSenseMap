@@ -118,17 +118,52 @@ export async function findPublicBoxes(
 		FROM boxes ORDER BY distance, id`.signal(signal)
 }
 
+type PublicSensor = Pick<SensorRow, 'id' | 'title' | 'unit'> & {
+	boxName: string
+}
+
 export async function findPublicSensor(
-	input: DataInput,
+	input: Pick<DataInput, 'boxId' | 'sensorId'>,
 	{ signal, connection = pg }: ObservationRead,
-): Promise<Pick<SensorRow, 'id' | 'title' | 'unit'> | undefined> {
-	const [sensor] = await connection<Pick<SensorRow, 'id' | 'title' | 'unit'>[]>`
-		SELECT s.id, left(s.title,100) AS title, left(s.unit,40) AS unit
+): Promise<PublicSensor | undefined> {
+	const [sensor] = await connection<PublicSensor[]>`
+		SELECT s.id, left(s.title,100) AS title, left(s.unit,40) AS unit, left(d.name,160) AS "boxName"
 		FROM sensor s JOIN device d ON d.id = s.device_id
 		WHERE ${visible} AND d.id = ${input.boxId} AND s.id = ${input.sensorId}`.signal(
 		signal,
 	)
 	return sensor
+}
+
+type ExportCoverage = {
+	unit: string | null
+	rows: number
+	first: Date | null
+	last: Date | null
+}
+
+export async function inspectPublicExport(
+	{
+		boxId,
+		sensorId,
+		from,
+		to,
+	}: { boxId: string; sensorId: string; from: Date; to: Date },
+	maxRows: number,
+	{ signal, connection = pg }: ObservationRead,
+): Promise<ExportCoverage | undefined> {
+	// Compute coverage without loading the measurements or scanning beyond the budget.
+	const [result] = await connection<ExportCoverage[]>`
+		SELECT left(s.unit,40) AS unit, coverage.*
+		FROM sensor s JOIN device d ON d.id = s.device_id
+		CROSS JOIN LATERAL (
+			SELECT count(*)::int AS rows, min(time) AS first, max(time) AS last
+			FROM (SELECT time FROM measurement
+				WHERE sensor_id = s.id AND time >= ${from} AND time < ${to}
+				LIMIT ${maxRows + 1}) samples
+		) coverage
+		WHERE ${visible} AND d.id = ${boxId} AND s.id = ${sensorId}`.signal(signal)
+	return result
 }
 
 export type ObservationRow = {

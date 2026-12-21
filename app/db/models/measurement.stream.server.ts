@@ -1,3 +1,4 @@
+import { type ISql } from 'postgres'
 import { pg } from '~/db.server'
 
 export type MeasurementBounds = {
@@ -21,6 +22,7 @@ type StreamedMeasurement = {
  * @param toDate end of date range
  * @param bounds optional bounding box and sensors whose box position is inside it
  * @param batchSize number of rows per batch
+ * @param publicExport restrict a single-sensor download to a public box and an exclusive end
  */
 export async function* streamMeasurements(
 	sensorIds: string[],
@@ -28,15 +30,18 @@ export async function* streamMeasurements(
 	toDate: Date,
 	bounds?: MeasurementBounds,
 	batchSize = 1000,
+	publicExport?: { boxId: string; signal: AbortSignal; connection?: ISql },
 ) {
 	const values: (string[] | string | number)[] = [
 		sensorIds, // $1 contains all matching sensor IDs.
 		fromDate.toISOString(), // $2 is the inclusive start time.
-		toDate.toISOString(), // $3 is the inclusive end time.
+		toDate.toISOString(),
 	]
 
 	const columns = 'm.sensor_id, m.time, m.value, m.location_id'
-	const timeRange = 'm.time BETWEEN $2 AND $3'
+	const timeRange = publicExport
+		? 'm.time >= $2 AND m.time < $3'
+		: 'm.time BETWEEN $2 AND $3'
 	// With bounds, the first SELECT handles readings that use the box position.
 	const stationSensors = bounds ? '$8::text[]' : '$1::text[]'
 	let sqlQuery = `
@@ -44,6 +49,17 @@ export async function* streamMeasurements(
 		FROM measurement m
 		WHERE m.sensor_id = ANY(${stationSensors}) AND ${timeRange}
 	`
+
+	if (publicExport) {
+		if (bounds || sensorIds.length !== 1)
+			throw new Error('Expected one public sensor')
+		values.push(publicExport.boxId)
+		// Check again in the cursor snapshot, even after the coverage query.
+		sqlQuery += ` AND EXISTS (
+			SELECT 1 FROM sensor s JOIN device d ON d.id = s.device_id
+			WHERE d.public IS TRUE AND d.archived_at IS NULL
+			AND d.id = $4 AND s.id = m.sensor_id)`
+	}
 
 	if (bounds) {
 		// $4 through $7 form the envelope in west, south, east, north order.
@@ -62,8 +78,9 @@ export async function* streamMeasurements(
 		`
 	}
 
-	const cursor = pg
+	const cursor = (publicExport?.connection ?? pg)
 		.unsafe<StreamedMeasurement[]>(`${sqlQuery} ORDER BY time ASC`, values)
+		.signal(publicExport?.signal)
 		.cursor(batchSize)
 
 	for await (const rows of cursor) {

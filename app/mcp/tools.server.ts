@@ -17,7 +17,20 @@ import {
 	searchBoxes,
 	type ObservationContext,
 } from '~/services/public-observations.server'
-import { tools } from './config.server'
+import {
+	exportData,
+	exportInput,
+	exportOutput,
+} from '~/services/measurement-download.server'
+import {
+	archiveBox,
+	archiveBoxInput,
+	archiveBoxOutput,
+	archiveSensor,
+	archiveSensorInput,
+	archiveSensorOutput,
+} from '~/services/measurement-archive.server'
+import { tools, archiveTools, getArchiveOrigin } from './config.server'
 
 const timestamp = z.iso.datetime()
 const count = z.int().nonnegative()
@@ -96,7 +109,7 @@ let running = 0
 export function createServer(origin: string, requestSignal?: AbortSignal) {
 	const server = new McpServer({ name: 'openSenseMap', version: '1.0.0' })
 	async function call<T extends object>(
-		tool: keyof typeof tools,
+		tool: keyof typeof tools | keyof typeof archiveTools,
 		context: ServerContext,
 		read: (ctx: ObservationContext) => Promise<T>,
 	) {
@@ -109,7 +122,7 @@ export function createServer(origin: string, requestSignal?: AbortSignal) {
 			stop({ outcome: 'busy' })
 			return failure('Too many concurrent queries. Retry later.')
 		}
-		const timeout = AbortSignal.timeout(5000)
+		const timeout = AbortSignal.timeout(tool in archiveTools ? 15_000 : 5000)
 		const signal = AbortSignal.any([
 			timeout,
 			context.mcpReq.signal,
@@ -189,5 +202,44 @@ export function createServer(origin: string, requestSignal?: AbortSignal) {
 		},
 		(_input, ctx) => call('get_platform_stats', ctx, getPlatformStats),
 	)
+	server.registerTool(
+		'export_data',
+		{
+			description: tools.export_data,
+			annotations,
+			inputSchema: exportInput,
+			outputSchema: exportOutput,
+		},
+		(input, ctx) => call('export_data', ctx, (c) => exportData(input, c)),
+	)
+
+	const archive = getArchiveOrigin()
+	if (archive) {
+		const external = { ...annotations, openWorldHint: true }
+		server.registerTool(
+			'archive_get_box_data',
+			{
+				description: archiveTools.archive_get_box_data,
+				annotations: external,
+				inputSchema: archiveBoxInput,
+				outputSchema: archiveBoxOutput,
+			},
+			(input, ctx) =>
+				call('archive_get_box_data', ctx, (c) => archiveBox(input, c, archive)),
+		)
+		server.registerTool(
+			'archive_get_sensor_data',
+			{
+				description: archiveTools.archive_get_sensor_data,
+				annotations: external,
+				inputSchema: archiveSensorInput,
+				outputSchema: archiveSensorOutput,
+			},
+			(input, ctx) =>
+				call('archive_get_sensor_data', ctx, (c) =>
+					archiveSensor(input, c, archive),
+				),
+		)
+	}
 	return server
 }

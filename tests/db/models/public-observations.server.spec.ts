@@ -4,6 +4,10 @@ import { type TransactionSql } from 'postgres'
 import { pg } from '~/db.server'
 import { boxInput, dataInput, searchInput } from '~/lib/public-observations'
 import {
+	exportData,
+	streamDownload,
+} from '~/services/measurement-download.server'
+import {
 	getBoxInfo,
 	getSensorData,
 	searchBoxes,
@@ -94,6 +98,38 @@ it('filters and aggregates public observations in PostGIS and TimescaleDB', asyn
 		expect(summary.points).toMatchObject([
 			{ mean: 5, min: 0, max: 9, sampleCount: 3, excludedCount: 1 },
 		])
+
+		// The second sensor has the same title. Only the exact ID belongs
+		// in this export, even when both sensors have values in the interval.
+		await connection`INSERT INTO measurement(sensor_id,time,value)
+			VALUES (${boxId + 'b'},${from},999)`
+		const query = {
+			boxId,
+			sensorId,
+			from: from.toISOString(),
+			to: to.toISOString(),
+			format: 'json' as const,
+		}
+		const link = await exportData(query, ctx)
+		expect(link).toMatchObject({
+			rowCount: 4,
+			firstObservation: from.toISOString(),
+			lastObservation: new Date(from.getTime() + 3600000).toISOString(),
+		})
+		const download = await streamDownload(query, ctx, () => {})
+		expect(await download.json()).toMatchObject([
+			{ value: 0 },
+			{ value: null },
+			{ value: 6 },
+			{ value: 9 },
+		])
+		await expect(
+			exportData({ ...query, boxId: prefix + '1' }, ctx),
+		).rejects.toThrow('Sensor not found')
+		await connection`UPDATE device SET public = false WHERE id = ${boxId}`
+		await expect(streamDownload(query, ctx, () => {})).rejects.toThrow(
+			'Sensor not found',
+		)
 	})
 })
 

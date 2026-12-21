@@ -1,8 +1,5 @@
 // @vitest-environment node
-import {
-	Client,
-	StreamableHTTPClientTransport,
-} from '@modelcontextprotocol/client'
+import { connectClient, origin, endpoint } from './client'
 import type * as queries from '~/db/models/public-observations.server'
 import { onTestFinished, vi } from 'vite-plus/test'
 import { handleMcp } from '~/mcp/handler.server'
@@ -17,11 +14,11 @@ const db = vi.hoisted(() => ({
 		vi.fn<(human: boolean, signal: AbortSignal) => Promise<number[]>>(),
 }))
 vi.mock('~/db/models/public-observations.server', () => db)
+vi.mock('~/db/models/measurement.stream.server', () => ({}))
 vi.mock('~/services/statistics-service.server', () => db)
 
-const origin = 'https://map.example'
-const endpoint = new URL('/api/mcp', origin)
 const sensor = {
+	boxName: 'Station',
 	id: 'pm',
 	title: 'PM2.5',
 	unit: 'µg/m³',
@@ -41,18 +38,9 @@ const box = {
 	userId: 'omitted',
 }
 
-async function connect(modern = true) {
+function connect(modern = true) {
 	setup()
-	const client = new Client(
-		{ name: 'test', version: '1' },
-		{ versionNegotiation: { mode: modern ? { pin: '2026-07-28' } : 'legacy' } },
-	)
-	const transport = new StreamableHTTPClientTransport(endpoint, {
-		fetch: async (url, init) => handleMcp(new Request(url, init)),
-	})
-	onTestFinished(() => client.close())
-	await client.connect(transport)
-	return client
+	return connectClient(modern)
 }
 
 function setup() {
@@ -61,6 +49,7 @@ function setup() {
 		vi.resetAllMocks()
 	})
 	vi.stubEnv('MCP_PUBLIC_ORIGIN', origin)
+	vi.stubEnv('MCP_ARCHIVE_ORIGIN', undefined)
 	vi.stubEnv('MCP_TRUST_PROXY', 'false')
 	db.findPublicBoxes.mockResolvedValue([box])
 	db.findPublicSensor.mockResolvedValue(sensor)

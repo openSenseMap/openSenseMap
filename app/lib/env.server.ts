@@ -10,6 +10,7 @@ const schema = z.object({
 	NODE_ENV: z.enum(['production', 'development', 'test'] as const),
 	DATABASE_URL: z.string(),
 	MCP_PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
+	MCP_ARCHIVE_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
 	MCP_TRUST_PROXY: z.enum(['true', 'false']).optional(),
 	PG_CLIENT_SSL: z.string(),
 	PG_POOL_MAX: z

@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import { getMcpOrigin, tools } from '~/mcp/config.server'
+import {
+	getMcpOrigin,
+	getArchiveOrigin,
+	tools,
+	archiveTools,
+} from '~/mcp/config.server'
 import SwaggerUI from 'swagger-ui-react'
 import 'swagger-ui-react/swagger-ui.css'
 import { createDocument } from 'zod-openapi'
@@ -39,7 +44,12 @@ export const loader = () => {
 	return {
 		spec: doc,
 		integrationSpec: integration,
-		mcp: origin ? { endpoint: origin + '/api/mcp', tools } : null,
+		mcp: origin
+			? {
+					endpoint: origin + '/api/mcp',
+					tools: getArchiveOrigin() ? { ...tools, ...archiveTools } : tools,
+				}
+			: null,
 	}
 }
 
@@ -96,6 +106,17 @@ export default function ApiDocumentation({ loaderData }: Route.ComponentProps) {
 							E measured PM2.5 in the last hour? Show the closest station’s
 							hourly readings for the past day.”
 						</p>
+						<p>
+							For a download, ask for a CSV of those readings. The link checks
+							current access and reads the latest retained data when opened.
+						</p>
+						{'archive_get_sensor_data' in mcp.tools && (
+							<p>
+								For historical data, ask for daily averages for a specific
+								sensor and dates. Check which days have files. Archive links
+								include the entire UTC day.
+							</p>
+						)}
 						<h2 className="text-xl font-semibold">Read-only tools</h2>
 						<dl className="space-y-4">
 							{Object.entries(mcp.tools).map(([name, description]) => (

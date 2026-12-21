@@ -10,7 +10,7 @@ export const BUCKET_MS = { '10m': 600_000, '1h': 3_600_000, '1d': DAY }
 
 export class ObservationError extends Error {}
 
-const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+export const observationId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const latitude = z.number().min(-90).max(90)
 const longitude = z.number().min(-180).max(180)
 const term = z.string().trim().min(1).max(100)
@@ -54,22 +54,22 @@ export const searchInput = z
 	)
 
 export const boxInput = z.strictObject({
-	boxId: id,
+	boxId: observationId,
 	sensorOffset: z.int().nonnegative().max(10000).default(0),
 	maxAgeMinutes: age
 		.default(1440)
 		.describe('Mark readings older than this as stale'),
 })
 
-const instant = z.iso
+export const instant = z.iso
 	.datetime({ offset: true })
 	.refine(
 		(value) => Number.isFinite(Date.parse(value)) && !/\.\d{4}/.test(value),
 		'Use an ISO timestamp with UTC offset and at most millisecond precision',
 	)
 export const dataInput = z.strictObject({
-	boxId: id,
-	sensorId: id,
+	boxId: observationId,
+	sensorId: observationId,
 	from: instant
 		.optional()
 		.describe('Inclusive start. Defaults to 24 hours before to'),
