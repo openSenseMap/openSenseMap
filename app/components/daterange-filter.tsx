@@ -19,7 +19,7 @@ import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Separator } from './ui/separator'
 
-import { getDateTimeRanges } from '~/lib/date-ranges'
+import { fromDateTimeLocalValue, getDateTimeRanges } from '~/lib/date-ranges'
 import { type loader } from '~/routes/explore.$deviceId.$sensorId.$'
 import { useTranslation } from 'react-i18next'
 import { type TFunction } from 'i18next'
@@ -41,16 +41,6 @@ function toDateTimeLocalValue(date?: Date) {
 	if (!date) return ''
 
 	return format(date, "yyyy-MM-dd'T'HH:mm")
-}
-
-function fromDateTimeLocalValue(value: string) {
-	if (!value) return undefined
-
-	const [datePart, timePart] = value.split('T')
-	const [year, month, day] = datePart.split('-').map(Number)
-	const [hours, minutes] = timePart.split(':').map(Number)
-
-	return new Date(year, month - 1, day, hours, minutes)
 }
 
 function getInitialDateRange(
