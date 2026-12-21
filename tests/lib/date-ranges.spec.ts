@@ -24,3 +24,14 @@ test('preserves February 29 in a leap year below 100', () => {
 test('leaves a cleared date filter unset', () => {
 	expect(fromDateTimeLocalValue('')).toBeUndefined()
 })
+
+test('does not move a valid local time into the next day across a late DST gap', () => {
+	vi.stubEnv('TZ', 'Atlantic/Azores')
+	try {
+		expect(fromDateTimeLocalValue('1946-04-06T09:30')?.toISOString()).toBe(
+			'1946-04-06T11:30:00.000Z',
+		)
+	} finally {
+		vi.unstubAllEnvs()
+	}
+})
