@@ -2,6 +2,7 @@ import { data as responseData, redirect } from 'react-router'
 import { type Route } from './+types/device.new'
 import ValidationStepperForm from '~/components/device/new/new-device-stepper'
 import { NavBar } from '~/components/nav-bar'
+import { DeviceSchemaUnavailableError } from '~/db/models/device-schema.server'
 import { getIntegrations } from '~/db/models/integration.server'
 import { createDevice } from '~/services/device-service.server'
 import { createDeviceIntegrations } from '~/services/integration-service.server'
@@ -20,7 +21,10 @@ import { logServerError, logServerWarning } from '~/lib/sentry.server'
 
 export type NewDeviceActionData = {
 	ok: false
-	error: 'invalid_device_form' | 'device_creation_failed'
+	error:
+		| 'invalid_device_form'
+		| 'device_creation_failed'
+		| 'device_schema_unavailable'
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -147,6 +151,12 @@ export async function action({ request }: Route.ActionArgs) {
 
 		return redirect('/profile/me')
 	} catch (error) {
+		if (error instanceof DeviceSchemaUnavailableError) {
+			return responseData<NewDeviceActionData>(
+				{ ok: false, error: 'device_schema_unavailable' },
+				{ status: 409 },
+			)
+		}
 		logServerError('Device creation failed', error, {
 			'app.operation': 'device.create',
 			'device.model': model,

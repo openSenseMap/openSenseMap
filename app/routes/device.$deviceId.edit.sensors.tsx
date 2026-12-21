@@ -38,7 +38,7 @@ import {
 	detachDeviceSchema,
 	getDeviceWithoutSensors,
 } from '~/db/models/device.server'
-import { getSharedDeviceSchemaVersion } from '~/db/models/device-schema.server'
+import { getLinkedDeviceSchemaVersion } from '~/db/models/device-schema.server'
 import { assignIcon, getIcon, iconsList } from '~/lib/sensoricons'
 import { prepareSensorDefinitionEdit } from '~/lib/sensor-routing'
 import { getUserId } from '~/services/session-service.server'
@@ -80,7 +80,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	const [rawSensorsData, deviceSchema] = await Promise.all([
 		getSensorsFromDevice(deviceID),
 		device.deviceSchemaVersionId
-			? getSharedDeviceSchemaVersion(device.deviceSchemaVersionId, userId)
+			? getLinkedDeviceSchemaVersion(deviceID, userId)
 			: Promise.resolve(undefined),
 	])
 
@@ -125,8 +125,14 @@ export async function action({ request, params }: Route.ActionArgs) {
 		currentSensors.map((sensor) => [sensor.id, sensor]),
 	)
 	const deviceSchema = device.deviceSchemaVersionId
-		? await getSharedDeviceSchemaVersion(device.deviceSchemaVersionId, userId)
+		? await getLinkedDeviceSchemaVersion(deviceId, userId)
 		: null
+	if (device.deviceSchemaVersionId && !deviceSchema) {
+		return {
+			isUpdated: false,
+			message: 'Device schema changed. Reload the page.',
+		}
+	}
 
 	if (deviceSchema) {
 		if (currentSensors.length !== deviceSchema.content.sensors.length) {

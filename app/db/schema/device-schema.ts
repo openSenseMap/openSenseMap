@@ -35,15 +35,14 @@ export const deviceSchema = pgTable(
 		tags: text('tags')
 			.array()
 			.default(sql`ARRAY[]::text[]`),
-		ownerUserId: text('owner_user_id')
-			.notNull()
-			.references(() => user.id, {
-				onDelete: 'cascade',
-				onUpdate: 'cascade',
-			}),
+		ownerUserId: text('owner_user_id').references(() => user.id, {
+			onDelete: 'set null',
+			onUpdate: 'cascade',
+		}),
 		visibility: deviceSchemaVisibilityEnum('visibility')
 			.default('private')
 			.notNull(),
+		archivedAt: timestamp('archived_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -80,11 +79,9 @@ export const deviceSchemaVersion = pgTable(
 		status: deviceSchemaVersionStatusEnum('status')
 			.default('current')
 			.notNull(),
-		createdByUserId: text('created_by_user_id')
-			.notNull()
-			.references(() => user.id, {
-				onDelete: 'restrict',
-			}),
+		createdByUserId: text('created_by_user_id').references(() => user.id, {
+			onDelete: 'set null',
+		}),
 		createdAt: timestamp('created_at', { withTimezone: true })
 			.defaultNow()
 			.notNull(),

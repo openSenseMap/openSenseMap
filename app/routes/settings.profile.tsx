@@ -1,9 +1,20 @@
 import { CopyIcon, CopyCheckIcon, InfoIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Form, Link, Outlet } from 'react-router'
+import { Form, Link, Outlet, useNavigation, useSubmit } from 'react-router'
 import { type Route } from './+types/settings.profile'
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from '~/components/ui/alert-dialog'
 import { Avatar, AvatarFallback, AvatarImage } from '~/components/ui/avatar'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -26,7 +37,9 @@ import { useToast } from '~/components/ui/use-toast'
 
 import {
 	createCurrentDeviceSchemaVersion,
+	deleteOwnedDeviceSchema,
 	getOwnedDeviceSchemasWithVersions,
+	setDeviceSchemaArchived,
 	updateDeviceSchemaVisibility,
 } from '~/db/models/device-schema.server'
 import {
@@ -107,25 +120,18 @@ export type ProfileActionData =
 			message: string
 	  }
 
-type DeviceSchemaActionData =
-	| {
-			intent: 'update-device-schema-visibility'
-			success: true
-	  }
-	| {
-			intent: 'update-device-schema-visibility'
-			success: false
-			message: string
-	  }
-	| {
-			intent: 'create-device-schema-version'
-			success: true
-	  }
-	| {
-			intent: 'create-device-schema-version'
-			success: false
-			message: string
-	  }
+type DeviceSchemaActionData = {
+	intent:
+		| 'update-device-schema-visibility'
+		| 'create-device-schema-version'
+		| 'archive-device-schema'
+		| 'restore-device-schema'
+		| 'delete-device-schema'
+} & (
+	| { success: true }
+	| { success: false; message: string }
+	| { success: false; errorKey: 'schema_in_use' | 'schema_not_found' }
+)
 
 type SettingsProfileActionData = ProfileActionData | DeviceSchemaActionData
 
@@ -145,13 +151,45 @@ export async function action({
 
 	const formData = await request.formData()
 
-	const intent = String(formData.get('intent') ?? '')
+	const intent = formData.get('intent')
+	const schemaId = formData.get('schemaId')
+
+	if (
+		intent === 'archive-device-schema' ||
+		intent === 'restore-device-schema' ||
+		intent === 'delete-device-schema'
+	) {
+		if (typeof schemaId !== 'string' || !schemaId) {
+			return { intent, success: false, errorKey: 'schema_not_found' }
+		}
+		if (intent === 'delete-device-schema') {
+			const result = await deleteOwnedDeviceSchema(userId, schemaId)
+			if (result === 'deleted') return { intent, success: true }
+			return {
+				intent,
+				success: false,
+				errorKey: result === 'in_use' ? 'schema_in_use' : 'schema_not_found',
+			}
+		}
+
+		const updated = await setDeviceSchemaArchived(
+			userId,
+			schemaId,
+			intent === 'archive-device-schema',
+		)
+		return updated
+			? { intent, success: true }
+			: { intent, success: false, errorKey: 'schema_not_found' }
+	}
 
 	if (intent === 'update-device-schema-visibility') {
-		const schemaId = String(formData.get('schemaId') ?? '')
-		const visibility = String(formData.get('visibility') ?? '')
+		const visibility = formData.get('visibility')
 
-		if (!schemaId || (visibility !== 'private' && visibility !== 'public')) {
+		if (
+			typeof schemaId !== 'string' ||
+			!schemaId ||
+			(visibility !== 'private' && visibility !== 'public')
+		) {
 			return {
 				intent,
 				success: false,
@@ -180,10 +218,14 @@ export async function action({
 	}
 
 	if (intent === 'create-device-schema-version') {
-		const schemaId = String(formData.get('schemaId') ?? '')
 		const schemaFile = formData.get('schemaFile')
 
-		if (!schemaId || !(schemaFile instanceof File) || schemaFile.size === 0) {
+		if (
+			typeof schemaId !== 'string' ||
+			!schemaId ||
+			!(schemaFile instanceof File) ||
+			schemaFile.size === 0
+		) {
 			return {
 				intent,
 				success: false,
@@ -219,7 +261,9 @@ export async function action({
 		}
 	}
 
-	const displayName = String(formData.get('displayName') ?? '').trim()
+	const rawDisplayName = formData.get('displayName')
+	const displayName =
+		typeof rawDisplayName === 'string' ? rawDisplayName.trim() : ''
 	const isPublic = formData.get('isPublic') === 'true'
 
 	if (displayName.length < 3 || displayName.length > 40) {
@@ -351,7 +395,8 @@ export default function EditUserProfilePage({
 
 		toast({
 			title: t('something_went_wrong'),
-			description: actionData.message,
+			description:
+				'errorKey' in actionData ? t(actionData.errorKey) : actionData.message,
 			variant: 'destructive',
 		})
 	}, [actionData, toast, t])
@@ -567,6 +612,11 @@ export default function EditUserProfilePage({
 												>
 													{t(`schema_visibility_${schema.visibility}`)}
 												</Badge>
+												{schema.archivedAt && (
+													<Badge variant="outline">
+														{t('schema_archived')}
+													</Badge>
+												)}
 											</div>
 											{schema.description && (
 												<p className="text-muted-foreground text-sm">
@@ -575,55 +625,44 @@ export default function EditUserProfilePage({
 											)}
 										</div>
 
-										<Form method="post">
+										<SchemaActions schema={schema} />
+									</div>
+
+									{schema.inUse && (
+										<p className="text-muted-foreground text-sm">
+											{t('schema_in_use')}
+										</p>
+									)}
+
+									{!schema.archivedAt && (
+										<Form
+											method="post"
+											encType="multipart/form-data"
+											className="bg-muted/50 flex flex-col gap-2 rounded-md p-3 md:flex-row md:items-end"
+										>
 											<input
 												type="hidden"
 												name="intent"
-												value="update-device-schema-visibility"
+												value="create-device-schema-version"
 											/>
 											<input type="hidden" name="schemaId" value={schema.id} />
-											<input
-												type="hidden"
-												name="visibility"
-												value={
-													schema.visibility === 'public' ? 'private' : 'public'
-												}
-											/>
+											<div className="grow space-y-1">
+												<Label htmlFor={`schemaFile-${schema.id}`}>
+													{t('publish_new_schema_version')}
+												</Label>
+												<Input
+													id={`schemaFile-${schema.id}`}
+													type="file"
+													name="schemaFile"
+													accept="application/json,.json"
+													required
+												/>
+											</div>
 											<Button type="submit" variant="outline">
-												{schema.visibility === 'public'
-													? t('hide_schema')
-													: t('publish_schema')}
+												{t('publish_version')}
 											</Button>
 										</Form>
-									</div>
-
-									<Form
-										method="post"
-										encType="multipart/form-data"
-										className="bg-muted/50 flex flex-col gap-2 rounded-md p-3 md:flex-row md:items-end"
-									>
-										<input
-											type="hidden"
-											name="intent"
-											value="create-device-schema-version"
-										/>
-										<input type="hidden" name="schemaId" value={schema.id} />
-										<div className="grow space-y-1">
-											<Label htmlFor={`schemaFile-${schema.id}`}>
-												{t('publish_new_schema_version')}
-											</Label>
-											<Input
-												id={`schemaFile-${schema.id}`}
-												type="file"
-												name="schemaFile"
-												accept="application/json,.json"
-												required
-											/>
-										</div>
-										<Button type="submit" variant="outline">
-											{t('publish_version')}
-										</Button>
-									</Form>
+									)}
 
 									<div className="space-y-2">
 										<h4 className="text-sm font-medium">
@@ -668,6 +707,7 @@ export default function EditUserProfilePage({
 														variant="outline"
 														size="sm"
 														disabled={
+															!!schema.archivedAt ||
 															schema.visibility !== 'public' ||
 															version.status !== 'current'
 														}
@@ -689,6 +729,92 @@ export default function EditUserProfilePage({
 					)}
 				</CardContent>
 			</Card>
+		</div>
+	)
+}
+
+function SchemaActions({
+	schema,
+}: {
+	schema: Route.ComponentProps['loaderData']['deviceSchemas'][number]
+}) {
+	const { t } = useTranslation('settings')
+	const submit = useSubmit()
+	const navigation = useNavigation()
+	const pending = navigation.formData?.get('schemaId') === schema.id
+	const isPublic = schema.visibility === 'public'
+
+	return (
+		<div className="flex flex-wrap gap-2">
+			<Form method="post" className="flex flex-wrap gap-2">
+				<input type="hidden" name="schemaId" value={schema.id} />
+				{!schema.archivedAt && (
+					<>
+						<input
+							type="hidden"
+							name="visibility"
+							value={isPublic ? 'private' : 'public'}
+						/>
+						<Button
+							type="submit"
+							name="intent"
+							value="update-device-schema-visibility"
+							variant="outline"
+							disabled={pending}
+						>
+							{isPublic ? t('hide_schema') : t('publish_schema')}
+						</Button>
+					</>
+				)}
+				<Button
+					type="submit"
+					name="intent"
+					value={
+						schema.archivedAt
+							? 'restore-device-schema'
+							: 'archive-device-schema'
+					}
+					variant="outline"
+					disabled={pending}
+				>
+					{schema.archivedAt ? t('restore_schema') : t('archive_schema')}
+				</Button>
+			</Form>
+			<AlertDialog>
+				<AlertDialogTrigger asChild>
+					<Button
+						type="button"
+						variant="destructive"
+						disabled={pending || schema.inUse}
+					>
+						{t('delete_schema')}
+					</Button>
+				</AlertDialogTrigger>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>
+							{t('delete_schema_title', { name: schema.name })}
+						</AlertDialogTitle>
+						<AlertDialogDescription>
+							{t('delete_schema_description')}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={pending || schema.inUse}
+							onClick={() =>
+								submit(
+									{ intent: 'delete-device-schema', schemaId: schema.id },
+									{ method: 'post' },
+								)
+							}
+						>
+							{t('delete_schema')}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
 	)
 }
