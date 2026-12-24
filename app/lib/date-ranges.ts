@@ -10,6 +10,22 @@ import {
 	type Locale,
 } from 'date-fns'
 
+export function fromDateTimeLocalValue(value: string) {
+	if (!value) return undefined
+
+	const [datePart, timePart] = value.split('T')
+	const [year, month, day] = datePart.split('-').map(Number)
+	const [hours, minutes] = timePart.split(':').map(Number)
+
+	// Chromium emits partial years such as 0002 while the year field is edited.
+	// The numeric Date constructor would turn years 0–99 into 1900–1999.
+	const date = new Date(0)
+	// Set the clock first: the epoch's local hour may not exist on this date.
+	date.setHours(hours, minutes, 0, 0)
+	date.setFullYear(year, month - 1, day)
+	return date
+}
+
 type DateTimeRangeId =
 	| 'last-30-minutes'
 	| 'last-1-hour'
