@@ -1,0 +1,17 @@
+{
+	"title": "DWD-Referenzstationen",
+	"cluster_one": "Zu {{count}} DWD-Station zoomen",
+	"cluster_other": "Zu {{count}} DWD-Stationen zoomen",
+	"close": "Stationsdetails schließen",
+	"choose": "Station auswählen",
+	"showAll": "Alle DWD-Stationen anzeigen",
+	"loading": "Stationen werden geladen…",
+	"unavailable": "Stationsdaten können nicht aktualisiert werden.",
+	"retry": "Erneut versuchen",
+	"stale": "Einige Messwerte sind verspätet oder fehlen.",
+	"elevation": "{{height}} m über dem Meeresspiegel",
+	"TT_10": "Lufttemperatur (2 m)",
+	"RF_10": "Relative Luftfeuchte",
+	"quality": "Qualitätsniveau {{quality}}",
+	"provisional": "Vorläufige Messwerte. Wir zeigen zwei Messgrößen des DWD und rechnen die Zeiten in deine Zeitzone um."
+}

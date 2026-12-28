@@ -1,0 +1,17 @@
+{
+	"title": "DWD reference stations",
+	"cluster_one": "Zoom to {{count}} DWD station",
+	"cluster_other": "Zoom to {{count}} DWD stations",
+	"close": "Close station details",
+	"choose": "Choose a station",
+	"showAll": "Show all DWD stations",
+	"loading": "Loading stations…",
+	"unavailable": "Station updates are unavailable.",
+	"retry": "Retry",
+	"stale": "Some readings are delayed or unavailable.",
+	"elevation": "{{height}} m above sea level",
+	"TT_10": "Air temperature (2 m)",
+	"RF_10": "Relative humidity",
+	"quality": "Quality level {{quality}}",
+	"provisional": "Provisional readings. We show two fields from DWD and convert times to your time zone."
+}

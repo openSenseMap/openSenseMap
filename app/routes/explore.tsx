@@ -19,6 +19,8 @@ import {
 } from 'react-router'
 import { type Route } from './+types/explore'
 import Map from '~/components/map'
+import { DwdLayer } from '~/components/map/dwd-layer'
+import { hasDwdCache } from '~/services/dwd/cache.server'
 import { phenomenonLayers, defaultLayer } from '~/components/map/layers'
 import Legend, { type LegendValue } from '~/components/map/legend'
 import {
@@ -467,14 +469,15 @@ export async function loader({ url }: Route.LoaderArgs) {
 	const needsSensors =
 		Boolean(urlFilterParams.get('phenomenon')) || Boolean(measurementTimeRange)
 
-	const [devices, availableTags, measurementCount] = await Promise.all([
-		needsSensors
-			? getDevicesWithSensors({ measurementTimeRange })
-			: getDevices('geojson'),
-		getTags(),
-		getApproximateRowCount('measurement'),
-		//getPhenomena(),
-	])
+	const [devices, availableTags, measurementCount, dwdAvailable] =
+		await Promise.all([
+			needsSensors
+				? getDevicesWithSensors({ measurementTimeRange })
+				: getDevices('geojson'),
+			getTags(),
+			getApproximateRowCount('measurement'),
+			hasDwdCache(),
+		])
 	const filteredDeviceCount = getFilteredDevices(
 		devices,
 		urlFilterParams,
@@ -487,6 +490,7 @@ export async function loader({ url }: Route.LoaderArgs) {
 		availableTags,
 		measurementCount,
 		filteredDeviceCount,
+		dwdAvailable,
 	}
 }
 
@@ -1187,6 +1191,8 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 							/>
 						</Source>
 					)}
+
+					{loaderData.dwdAvailable && <DwdLayer />}
 
 					{selectedDevice && deviceId && (
 						<BoxMarker
