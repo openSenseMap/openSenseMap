@@ -70,57 +70,6 @@ above. Elevation lookup additionally requires a GPXZ API key.
      this on a production database. It will delete all existing data.
 5. Run `vp run dev` to start the local server
 
-### DWD reference stations in Explore
-
-The optional pilot covers ten German stations. Run `vp run dwd:import` once from
-the project root, then reload `/explore`. Turn on **DWD** and select a station
-from the list or use **Show all DWD stations** to find the purple markers. This
-layer has its own clusters and leaves community counts and filters unchanged.
-The switch stays hidden until a snapshot exists.
-
-Run `vp run dwd:import --watch` in a separate terminal for an immediate refresh
-followed by hourly updates. Stop it with Ctrl+C. Use one importer on the same
-host as the app and point both at the same `DWD_CACHE_DIR` (default
-`.cache/dwd`). The importer needs write access. The app only reads the validated
-`stations.json` snapshot. No scheduler is installed.
-
-The importer keeps seven days of
-[DWD Climate Data Center observations](https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/10_minutes/air_temperature/)
-under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It selects air
-temperature at 2 m (`TT_10`, °C) and relative humidity (`RF_10`, %), normalizes
-station IDs and timestamps, and preserves the DWD quality code (`QN`). It
-refreshes station metadata and checks the recent archives daily for gaps and
-corrections. Failed live downloads leave earlier observations available. Explore
-flags a station if a live download fails, a field is missing or its latest
-reading is over two hours old.
-
-- `GET /resources/dwd/stations` returns GeoJSON with the latest readings.
-- `GET /resources/dwd/stations/01766?field=TT_10` returns a series. Optional ISO
-  timestamps `from` (inclusive) and `to` (exclusive) select up to seven days.
-  Responses use UTC. Both resources return 503 without a usable snapshot.
-
-#### Compare a community sensor with DWD
-
-Open one outdoor sensor chart and select **Compare with DWD**. The map layer can
-stay off. Choose an air temperature sensor in °C or relative humidity sensor in
-%. For a generic temperature channel, confirm that it measures outdoor air. A
-shared link such as `?dwd=01766` selects the station and still requires
-confirmation for an ambiguous channel.
-
-The selector lists stations with data in the visible sensor time range, nearest
-first. Compare the distance, terrain elevation and mounting height before
-interpreting differences. Both series share one scale. DWD diamonds keep their
-own observation times on raw and ten-minute charts. Hourly and daily charts use
-means of complete UTC intervals. Missing samples leave gaps. Monthly and yearly
-charts exceed the seven-day pilot window.
-
-Remove the comparison to restore the usual download and line controls. Adding a
-second community sensor also clears the DWD selection.
-
-With the test database configured locally, run
-`vp test run dwd measurement-chart explore-loader-cache`. The tests use
-synthetic DWD files and an isolated temporary directory.
-
 ### Linting and formatting
 
 This project uses [Vite+](https://viteplus.dev/) to run
