@@ -3,7 +3,7 @@ import { redirect } from 'react-router'
 import { type Route } from './+types/explore.$deviceId.$sensorId.$'
 import Graph from '~/components/device-detail/graph'
 import MobileBoxView from '~/components/map/layers/mobile/mobile-box-view'
-import { getDeviceExposure } from '~/db/models/device.server'
+import { getChartDevice } from '~/db/models/device.server'
 import {
 	getChartMeasurement,
 	MAX_CHART_MEASUREMENTS_PER_SENSOR,
@@ -15,6 +15,7 @@ import {
 	type LocationPoint,
 } from '~/lib/mobile-box-helper'
 import { shouldRevalidateExceptRootPreferences } from '~/lib/root-preference-revalidation'
+import { getDwdComparison } from '~/services/dwd/comparison.server'
 
 export { shouldRevalidateExceptRootPreferences as shouldRevalidate }
 
@@ -30,7 +31,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 		return redirect('/explore')
 	}
 
-	const device = await getDeviceExposure({ id: deviceId })
+	const device = await getChartDevice({ id: deviceId })
 
 	if (!device) {
 		return redirect('/explore')
@@ -40,29 +41,27 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 	const aggregation = url.searchParams.get('aggregation') || 'raw'
 	const startDate = url.searchParams.get('date_from')
 	const endDate = url.searchParams.get('date_to')
+	const from = startDate ? new Date(startDate) : undefined
+	// Legacy day-only links include the last day. The time picker sends
+	// exact instants, which must not extend the chart by another 24 hours.
+	const to = !endDate
+		? undefined
+		: /^\d{4}-\d\d-\d\d$/.test(endDate)
+			? addDays(new Date(endDate), 1)
+			: new Date(endDate)
 
 	if (!sensorId) {
 		throw new Response('Sensor 1 not found', { status: 404 })
 	}
 
 	const sensor1 = (await getSensor(sensorId)) as SensorWithColor
-	const sensor1Data = await getChartMeasurement(
-		sensorId,
-		aggregation,
-		startDate ? new Date(startDate) : undefined,
-		endDate ? addDays(new Date(endDate), 1) : undefined,
-	)
+	const sensor1Data = await getChartMeasurement(sensorId, aggregation, from, to)
 	let sensor2: SensorWithColor | null = null
 	let sensor2Data: Awaited<ReturnType<typeof getChartMeasurement>> | null = null
 
 	if (sensorId2) {
 		sensor2 = (await getSensor(sensorId2)) as SensorWithColor
-		sensor2Data = await getChartMeasurement(
-			sensorId2,
-			aggregation,
-			startDate ? new Date(startDate) : undefined,
-			endDate ? addDays(new Date(endDate), 1) : undefined,
-		)
+		sensor2Data = await getChartMeasurement(sensorId2, aggregation, from, to)
 	}
 
 	const limitExceeded =
@@ -77,6 +76,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 		if (sensor2) sensor2.data = []
 		return {
 			device,
+			comparison: null,
 			sensors: sensor2 ? [sensor1, sensor2] : [sensor1],
 			startDate,
 			endDate,
@@ -236,6 +236,15 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
 	return {
 		device,
+		comparison: sensor2
+			? null
+			: await getDwdComparison(
+					device,
+					sensor1,
+					sensor1.data,
+					aggregation,
+					url.searchParams.get('dwd'),
+				),
 		sensors: sensor2 ? [sensor1, sensor2] : [sensor1],
 		startDate,
 		endDate,
@@ -249,6 +258,7 @@ export default function SensorView({ loaderData }: Route.ComponentProps) {
 	return (
 		<>
 			<Graph
+				comparison={loaderData.comparison}
 				aggregation={loaderData.aggregation}
 				sensors={loaderData.sensors}
 				startDate={loaderData.startDate ?? undefined}

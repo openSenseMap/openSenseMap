@@ -1,4 +1,5 @@
 import { type ChartData, type ChartDataset, type Point } from 'chart.js'
+import { type DwdComparison } from './dwd'
 
 export interface MeasurementChartPoint extends Point {
 	x: number
@@ -135,12 +136,22 @@ function createPoints<T extends NormalizedMeasurement>(
 export function createMeasurementChartData(
 	sensors: MeasurementChartSensor[],
 	isAggregated: boolean,
+	reference: DwdComparison['reference'] = null,
 ): MeasurementChartData {
+	const series = [...sensors]
+	const comparing = reference !== null && sensors.length === 1
+	if (comparing)
+		series.push({
+			title: `DWD · ${reference.name} (${reference.id})`,
+			color: '#7c3aed',
+			data: reference.data,
+		})
 	const includeDeviceName =
 		sensors.length === 2 && sensors[0].device_name !== sensors[1].device_name
 
 	return {
-		datasets: sensors.flatMap((sensor, index) => {
+		datasets: series.flatMap((sensor, index) => {
+			const isReference = comparing && index === 1
 			const label = includeDeviceName
 				? `${sensor.title} (${sensor.device_name})`
 				: sensor.title
@@ -153,15 +164,16 @@ export function createMeasurementChartData(
 			): MeasurementChartDataset => ({
 				label,
 				data: createPoints(measurements, ({ value }) => value, true),
-				pointRadius: 1,
+				pointRadius: isReference ? 3 : 1,
+				pointStyle: isReference ? 'rectRot' : 'circle',
 				showLine: false,
 				borderColor: sensor.color,
 				backgroundColor: sensor.color,
-				yAxisID: index === 0 ? 'y' : 'y1',
+				yAxisID: index === 0 || isReference ? 'y' : 'y1',
 				fill: false,
 			})
 
-			if (!isAggregated || sensors.length !== 1) {
+			if (!isAggregated || series.length !== 1) {
 				return [createBaseDataset(normalizedMeasurements)]
 			}
 

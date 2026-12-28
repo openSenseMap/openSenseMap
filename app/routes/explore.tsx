@@ -12,7 +12,6 @@ import {
 import {
 	useOutlet,
 	useNavigate,
-	useSearchParams,
 	useParams,
 	useLocation,
 	useNavigation,
@@ -69,7 +68,10 @@ import { sensorWikiAliasEntries } from '~/lib/sensor-wiki/alias-catalog'
 import { getExplorePendingUi } from '~/lib/explore-pending-navigation'
 import { getApproximateRowCount } from '~/services/statistics-service.server'
 import { loadExploreDataWithCache } from '~/lib/explore-loader-cache'
-import { searchWithoutChartParams } from '~/lib/explore-map-search'
+import {
+	searchWithoutChartParams,
+	searchWithoutDwd,
+} from '~/lib/explore-map-search'
 
 export { shouldRevalidate } from '~/lib/explore-revalidation'
 
@@ -546,7 +548,6 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 		nextLocation: navigation.location,
 	})
 	const [selectedPheno, setSelectedPheno] = useState<any | undefined>(undefined)
-	const [searchParams] = useSearchParams()
 	const [filteredData, setFilteredData] = useState<
 		GeoJSON.FeatureCollection<Point, any>
 	>({
@@ -644,7 +645,7 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 					essential: true,
 				})
 				void navigate(
-					`/explore/${feature.properties?.id}?${searchParams.toString()}`,
+					`/explore/${feature.properties?.id}?${searchWithoutDwd(location.search)}`,
 				)
 			}
 

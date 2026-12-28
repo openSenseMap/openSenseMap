@@ -5,6 +5,8 @@ import {
 	loadExploreDataWithCache,
 } from '~/lib/explore-loader-cache'
 import { shouldRevalidate } from '~/lib/explore-revalidation'
+import { getExplorePendingUi } from '~/lib/explore-pending-navigation'
+import { searchWithoutDwd } from '~/lib/explore-map-search'
 
 const url = (path: string) => new URL(path, 'https://example.com')
 const data = (version: number) => ({ devices: [{ version }] })
@@ -25,6 +27,35 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 describe('explore client loader cache', () => {
+	it('keeps DWD comparison changes local to the graph', () => {
+		const currentUrl = url('/explore/device/sensor?tags=test')
+		const nextUrl = url('/explore/device/sensor?tags=test&dwd=01766')
+		expect(searchWithoutDwd(nextUrl.search + '&aggregation=1h')).toBe(
+			'tags=test&aggregation=1h',
+		)
+		expect(
+			shouldRevalidate({
+				currentUrl,
+				nextUrl,
+				currentParams: {},
+				nextParams: {},
+				defaultShouldRevalidate: true,
+			}),
+		).toBe(false)
+		expect(
+			getExplorePendingUi({
+				navigationState: 'loading',
+				currentLocation: currentUrl,
+				nextLocation: nextUrl,
+			}),
+		).toEqual({
+			deviceDetail: false,
+			dismissDeviceDetail: false,
+			filters: false,
+			graph: true,
+		})
+	})
+
 	it('reuses the Home map after a filtered load and ignores chart controls', async () => {
 		const load = vi.fn<() => Promise<TestData>>().mockResolvedValue(data(1))
 		const loadFiltered = vi

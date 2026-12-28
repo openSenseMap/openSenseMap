@@ -99,9 +99,27 @@ reading is over two hours old.
   timestamps `from` (inclusive) and `to` (exclusive) select up to seven days.
   Responses use UTC. Both resources return 503 without a usable snapshot.
 
+#### Compare a community sensor with DWD
+
+Open one outdoor sensor chart and select **Compare with DWD**. The map layer can
+stay off. Choose an air temperature sensor in °C or relative humidity sensor in
+%. For a generic temperature channel, confirm that it measures outdoor air. A
+shared link such as `?dwd=01766` selects the station and still requires
+confirmation for an ambiguous channel.
+
+The selector lists stations with data in the visible sensor time range, nearest
+first. Compare the distance, terrain elevation and mounting height before
+interpreting differences. Both series share one scale. DWD diamonds keep their
+own observation times on raw and ten-minute charts. Hourly and daily charts use
+means of complete UTC intervals. Missing samples leave gaps. Monthly and yearly
+charts exceed the seven-day pilot window.
+
+Remove the comparison to restore the usual download and line controls. Adding a
+second community sensor also clears the DWD selection.
+
 With the test database configured locally, run
-`vp test run tests/services/dwd.spec.ts tests/components/dwd-layer.spec.tsx`.
-The tests use synthetic DWD files and an isolated temporary directory.
+`vp test run dwd measurement-chart explore-loader-cache`. The tests use
+synthetic DWD files and an isolated temporary directory.
 
 ### Linting and formatting
 

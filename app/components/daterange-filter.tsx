@@ -162,7 +162,7 @@ export function DateRangeFilter() {
 				<Button
 					variant="outline"
 					size="sm"
-					className="no-drag h-8 justify-start gap-2 px-2.5 font-normal"
+					className="no-drag h-8 max-w-full justify-start gap-2 px-2.5 font-normal"
 				>
 					<CalendarIcon className="h-4 w-4" />
 
@@ -172,7 +172,7 @@ export function DateRangeFilter() {
 
 					<Badge
 						variant="secondary"
-						className="max-w-[320px] truncate rounded-sm px-1 font-normal"
+						className="block max-w-[320px] min-w-0 truncate rounded-sm px-1 font-normal"
 					>
 						{formatDateRange(t, date)}
 					</Badge>

@@ -41,3 +41,22 @@ export type DwdCollection = FeatureCollection<Point, DwdStation> & {
 	attribution: typeof DWD_ATTRIBUTION
 	updatedAt: string
 }
+
+export type DwdComparison = {
+	field: DwdField
+	requiresConfirmation: boolean
+	heightAboveGround: number | null
+	terrainElevation: number | null
+	stations: Array<
+		Pick<DwdStation, 'id' | 'name' | 'elevation' | 'stale'> & {
+			distanceKm: number
+			latestTime: string
+			quality: number | null
+		}
+	>
+	reference: {
+		id: string
+		name: string
+		data: { time: number; value: number }[]
+	} | null
+}

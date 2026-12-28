@@ -31,6 +31,7 @@ import {
 	NavLink,
 } from 'react-router'
 import { MarkdownContent } from '../markdown-content'
+import { searchWithoutDwd } from '~/lib/explore-map-search'
 import SensorIcon from '../sensor-icon'
 import {
 	Accordion,
@@ -115,6 +116,7 @@ export default function DeviceDetailBox() {
 	}, [data])
 
 	const [searchParams] = useSearchParams()
+	const sensorSearch = searchWithoutDwd(searchParams)
 
 	const { deviceId } = useParams() // Get the deviceId from the URL params
 	const handleCopyDeviceUrl = async () => {
@@ -155,13 +157,13 @@ export default function DeviceDetailBox() {
 		if (sensorIds.has(sensorIdToBeSelected) && sensorIds.size === 2) {
 			const clonedSet = new Set(sensorIds)
 			clonedSet.delete(sensorIdToBeSelected)
-			return `/explore/${deviceId}/${Array.from(clonedSet).join('/')}?${searchParams.toString()}`
+			return `/explore/${deviceId}/${Array.from(clonedSet).join('/')}?${sensorSearch}`
 		} else if (sensorIds.has(sensorIdToBeSelected) && sensorIds.size === 1) {
-			return `/explore/${deviceId}?${searchParams.toString()}`
+			return `/explore/${deviceId}?${sensorSearch}`
 		} else if (sensorIds.size === 0) {
-			return `/explore/${deviceId}/${sensorIdToBeSelected}?${searchParams.toString()}`
+			return `/explore/${deviceId}/${sensorIdToBeSelected}?${sensorSearch}`
 		} else if (sensorIds.size === 1) {
-			return `/explore/${deviceId}/${Array.from(sensorIds).join('/')}/${sensorIdToBeSelected}?${searchParams.toString()}`
+			return `/explore/${deviceId}/${Array.from(sensorIds).join('/')}/${sensorIdToBeSelected}?${sensorSearch}`
 		}
 
 		return ''
@@ -308,7 +310,7 @@ export default function DeviceDetailBox() {
 									onClick={() => {
 										void navigate({
 											pathname: '/explore',
-											search: searchParams.toString(),
+											search: sensorSearch,
 										})
 									}}
 								/>
