@@ -53,3 +53,34 @@ test('raw values are not rounded', () => {
 
 	expect(datasets[0].data[0].y).toBe(21.456789)
 })
+
+test('a DWD comparison shares a scale without aligning observations by index', () => {
+	const community = {
+		...sensor,
+		data: [
+			{ time: 3010, value: 9 },
+			{ time: 1000, value: 0 },
+		],
+	}
+	const reference = {
+		id: '01766',
+		name: 'Münster',
+		data: [{ time: 2010, value: -2 }],
+	}
+	const { datasets } = createMeasurementChartData([community], false, reference)
+	expect(datasets.map((d) => d.yAxisID)).toEqual(['y', 'y'])
+	expect(datasets.map((d) => d.data.map(({ x, y }) => [x, y]))).toEqual([
+		[
+			[1000, 0],
+			[3010, 9],
+		],
+		[[2010, -2]],
+	])
+	expect(datasets[1].showLine).toBe(false)
+	expect(datasets[1].label).toContain('01766')
+	expect(
+		createMeasurementChartData([sensor], true, reference).datasets,
+	).toHaveLength(2)
+	const pair = createMeasurementChartData([sensor, community], false, reference)
+	expect(pair.datasets.map((d) => d.yAxisID)).toEqual(['y', 'y1'])
+})

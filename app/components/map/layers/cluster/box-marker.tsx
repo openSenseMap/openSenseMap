@@ -5,6 +5,7 @@ import { type MarkerProps, Marker, useMap } from 'react-map-gl/maplibre'
 import { useMatches, useNavigate, useSearchParams } from 'react-router'
 import { useGlobalCompareMode } from '~/components/device-detail/useGlobalCompareMode'
 import { type Device } from '~/db/schema'
+import { searchWithoutDwd } from '~/lib/explore-map-search'
 import { validLngLat } from '~/lib/location'
 import { cn } from '~/lib/utils'
 
@@ -80,7 +81,7 @@ export default function BoxMarker({ device, ...props }: BoxMarkerProps) {
 						}
 						void navigate({
 							pathname: `${device.id}`,
-							search: searchParams.toString(),
+							search: searchWithoutDwd(searchParams),
 						})
 					}}
 					onHoverStart={() => setIsHovered(true)}

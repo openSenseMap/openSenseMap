@@ -172,10 +172,17 @@ export function getDevice({
 	})
 }
 
-export function getDeviceExposure({ id }: Pick<Device, 'id'>) {
+export function getChartDevice({ id }: Pick<Device, 'id'>) {
 	return drizzleClient.query.device.findFirst({
 		where: (device, { eq }) => eq(device.id, id),
-		columns: { exposure: true },
+		columns: {
+			id: true,
+			exposure: true,
+			latitude: true,
+			longitude: true,
+			heightAboveGround: true,
+			terrainElevation: true,
+		},
 	})
 }
 

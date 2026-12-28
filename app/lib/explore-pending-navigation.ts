@@ -1,3 +1,5 @@
+import { CHART_SEARCH_PARAMS } from './explore-map-search'
+
 type NavigationState = 'idle' | 'loading' | 'submitting'
 
 type LocationDescriptor = {
@@ -41,7 +43,6 @@ const FILTER_SEARCH_KEYS = [
 	'from',
 	'to',
 ] as const
-const GRAPH_SEARCH_KEYS = ['aggregation', 'date_from', 'date_to'] as const
 
 function decodePathSegment(segment: string) {
 	try {
@@ -139,7 +140,7 @@ export function getExplorePendingUi({
 			hasScopedSearchChange(
 				currentLocation.search,
 				nextLocation.search,
-				GRAPH_SEARCH_KEYS,
+				CHART_SEARCH_PARAMS,
 			)),
 	)
 

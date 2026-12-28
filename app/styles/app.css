@@ -255,6 +255,7 @@ kbd {
 }
 
 /* Transparent markers must also leave pointer and keyboard navigation. */
+.dwd-pin.maplibregl-marker-covered,
 .osem-cluster-marker.maplibregl-marker-covered {
 	pointer-events: none;
 	visibility: hidden;

@@ -45,8 +45,11 @@ import {
 	DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
-import { datesHave48HourRange } from '~/lib/utils'
+import { cn, datesHave48HourRange } from '~/lib/utils'
 import { useTranslation } from 'react-i18next'
+import { DwdComparisonControl } from './dwd-comparison'
+import { type DwdComparison } from '~/lib/dwd'
+import { searchWithoutChartParams } from '~/lib/explore-map-search'
 import {
 	createMeasurementChartData,
 	type MeasurementChartData,
@@ -129,6 +132,7 @@ const GraphWithZoom = ({
 }
 
 interface GraphProps {
+	comparison: DwdComparison | null
 	aggregation: string
 	sensors: any[]
 	startDate?: string
@@ -138,6 +142,7 @@ interface GraphProps {
 }
 
 export default function Graph({
+	comparison,
 	aggregation,
 	sensors,
 	startDate,
@@ -162,7 +167,15 @@ export default function Graph({
 		xMin: number
 		xMax: number
 	} | null>(null) // To track zoom
-	const [searchParams, setSearchParams] = useSearchParams()
+	const [searchParams] = useSearchParams()
+	const [confirmedSensor, setConfirmedSensor] = useState<string | null>(null)
+	const sensorId: string = sensors[0].id
+	const confirmed = sensorId === confirmedSensor
+	const reference =
+		comparison && (!comparison.requiresConfirmation || confirmed)
+			? comparison.reference
+			: null
+	const comparing = reference !== null
 	const [colorPickerState, setColorPickerState] = useState({
 		open: false,
 		index: 0,
@@ -178,7 +191,6 @@ export default function Graph({
 	> | null>(null)
 	const isZoomingRef = useRef(false)
 	const lastHoveredPointRef = useRef<number | null>(hoveredPoint)
-	const previousChartInputRef = useRef({ sensors, isAggregated })
 
 	useEffect(() => {
 		lastHoveredPointRef.current = hoveredPoint
@@ -208,40 +220,27 @@ export default function Graph({
 	// get theme from tailwind
 	const [theme] = 'light' //useTheme();
 
-	const [chartData, setChartData] = useState(() =>
-		createMeasurementChartData(sensors, isAggregated),
-	)
-
-	useEffect(() => {
-		if (
-			previousChartInputRef.current.sensors === sensors &&
-			previousChartInputRef.current.isAggregated === isAggregated
-		) {
-			return
-		}
-
-		previousChartInputRef.current = { sensors, isAggregated }
-
-		const newChartData = createMeasurementChartData(sensors, isAggregated)
-
-		setChartData({
-			...newChartData,
-			datasets: newChartData.datasets.map((dataset) => ({
-				...dataset,
-				showLine: connectDots,
-			})),
+	const [colors, setColors] = useState<Record<string, string>>({})
+	const chartData = useMemo(() => {
+		const chart = createMeasurementChartData(sensors, isAggregated, reference)
+		chart.datasets.forEach((dataset, index) => {
+			// Scatter points preserve gaps even if the user previously connected dots.
+			dataset.showLine = !reference && connectDots
+			const color = colors[`${sensorId}/${index}/${dataset.label}`]
+			if (color) dataset.borderColor = dataset.backgroundColor = color
 		})
-	}, [sensors, isAggregated, connectDots])
+		return chart
+	}, [sensors, sensorId, isAggregated, reference, connectDots, colors])
 
 	const options: ChartOptions<'line'> = useMemo(() => {
 		return {
 			maintainAspectRatio: false,
 			responsive: true,
 			animation: false,
-			normalized: sensors.length === 1 && !isAggregated,
+			normalized: !comparing && sensors.length === 1 && !isAggregated,
 			spanGaps: false,
 			interaction: {
-				mode: 'index',
+				mode: comparing ? 'nearest' : 'index',
 				intersect: false,
 			},
 			parsing: false,
@@ -249,12 +248,14 @@ export default function Graph({
 				x: {
 					type: 'time',
 					time: {
-						unit: datesHave48HourRange(
-							startDate ? new Date(startDate) : new Date(),
-							endDate ? new Date(endDate) : new Date(),
-						)
-							? 'hour'
-							: 'day',
+						unit: comparing
+							? false
+							: datesHave48HourRange(
+										startDate ? new Date(startDate) : new Date(),
+										endDate ? new Date(endDate) : new Date(),
+								  )
+								? 'hour'
+								: 'day',
 						displayFormats: {
 							day: 'dd.MM.yyyy',
 							millisecond: 'mm:ss',
@@ -319,12 +320,15 @@ export default function Graph({
 			},
 			plugins: {
 				decimation: {
-					enabled: true,
+					enabled: !comparing,
 					algorithm: 'min-max',
 				},
 				tooltip: {
 					enabled: true,
-					mode: 'index',
+					mode: comparing ? 'nearest' : 'index',
+					// The two sensors sample at different times. Never join by index.
+					filter: (item, _index, items) =>
+						!comparing || item.parsed.x === items[0].parsed.x,
 					intersect: false,
 					callbacks: {
 						title: (tooltipItems: any[]) => {
@@ -408,6 +412,7 @@ export default function Graph({
 		endDate,
 		theme,
 		sensors,
+		comparing,
 		isAggregated,
 		chartData.datasets,
 		setHoveredPointIfChanged,
@@ -416,32 +421,17 @@ export default function Graph({
 	])
 
 	function handleColorChange(newColor: string) {
-		setChartData((prevData) => ({
-			...prevData,
-			datasets: prevData.datasets.map((dataset, index) =>
-				index === colorPickerState.index
-					? {
-							...dataset,
-							borderColor: newColor,
-							backgroundColor: newColor,
-						}
-					: dataset,
-			),
+		const index = colorPickerState.index
+		const dataset = chartData.datasets[index]
+		if (!dataset) return
+		setColors((previous) => ({
+			...previous,
+			[`${sensorId}/${index}/${dataset.label}`]: newColor,
 		}))
 	}
 
 	function handleConnectDotsClick() {
-		const nextConnectDots = !connectDots
-
-		setConnectDots(nextConnectDots)
-
-		setChartData((prevData) => ({
-			...prevData,
-			datasets: prevData.datasets.map((dataset) => ({
-				...dataset,
-				showLine: nextConnectDots,
-			})),
-		}))
+		setConnectDots((previous) => !previous)
 	}
 
 	function handlePngDownloadClick() {
@@ -528,13 +518,18 @@ export default function Graph({
 				nodeRef={nodeRef as RefObject<HTMLDivElement>}
 				bounds="#osem"
 				handle="#graphTop"
+				cancel="button,select,input,.no-drag"
 				defaultPosition={{ x: offsetPositionX, y: offsetPositionY }}
 				onDrag={handleDrag}
 				disabled={!isBrowser && !isTablet}
 			>
 				<div
 					ref={nodeRef}
-					className="absolute top-14 right-4 bottom-6 left-4 z-40 flex flex-col gap-2 rounded-xl bg-white px-4 pt-2 text-sm font-medium text-zinc-800 shadow-lg ring-1 shadow-zinc-800/5 ring-zinc-900/5 md:top-auto md:right-4 md:bottom-7.5 md:left-auto md:h-[35%] md:max-h-[35%] md:w-[60vw] dark:bg-zinc-800 dark:text-zinc-200 dark:opacity-95 dark:ring-white dark:backdrop-blur-xs"
+					className={cn(
+						'absolute top-14 right-4 bottom-6 left-4 z-40 flex flex-col gap-2 rounded-xl bg-white px-4 pt-2 text-sm font-medium text-zinc-800 shadow-lg ring-1 shadow-zinc-800/5 ring-zinc-900/5 md:top-auto md:right-4 md:bottom-7.5 md:left-auto md:h-[35%] md:max-h-[35%] md:w-[60vw] dark:bg-zinc-800 dark:text-zinc-200 dark:opacity-95 dark:ring-white dark:backdrop-blur-xs',
+						(comparison || searchParams.has('dwd')) &&
+							'md:h-[max(23rem,42dvh)] md:max-h-[calc(100dvh-6rem)]',
+					)}
 				>
 					{isGraphPending && (
 						<div
@@ -550,31 +545,35 @@ export default function Graph({
 						className="flex cursor-move items-start justify-between gap-2 px-2 pt-2"
 						id="graphTop"
 					>
-						<div className="flex grow flex-wrap items-center gap-2">
+						<div className="flex min-w-0 grow flex-wrap items-center gap-2">
 							<DateRangeFilter />
 							<AggregationFilter />
 						</div>
 						<div className="flex h-full items-start justify-end gap-4 py-2">
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<button
-										type="button"
-										onClick={handleConnectDotsClick}
-										aria-pressed={connectDots}
-										className={`cursor-pointer rounded p-1 ${
-											connectDots ? 'bg-zinc-200 dark:bg-zinc-700' : ''
-										}`}
-									>
-										<ChartLine />
-									</button>
-								</TooltipTrigger>
+							{!comparing && (
+								<Tooltip>
+									<TooltipTrigger asChild>
+										<button
+											type="button"
+											onClick={handleConnectDotsClick}
+											aria-pressed={connectDots}
+											className={`cursor-pointer rounded p-1 ${
+												connectDots ? 'bg-zinc-200 dark:bg-zinc-700' : ''
+											}`}
+										>
+											<ChartLine />
+										</button>
+									</TooltipTrigger>
 
-								<TooltipContent>
-									<p>
-										{connectDots ? t('disconnect_points') : t('connect_points')}
-									</p>
-								</TooltipContent>
-							</Tooltip>
+									<TooltipContent>
+										<p>
+											{connectDots
+												? t('disconnect_points')
+												: t('connect_points')}
+										</p>
+									</TooltipContent>
+								</Tooltip>
+							)}
 							{currentZoom !== null &&
 								currentZoom.xMax !== 0 &&
 								currentZoom.xMin !== 0 && (
@@ -591,9 +590,9 @@ export default function Graph({
 									</Tooltip>
 								)}
 
-							{(!limitExceeded || showingLatestOnly) && (
+							{!comparing && (!limitExceeded || showingLatestOnly) && (
 								<DropdownMenu>
-									<DropdownMenuTrigger>
+									<DropdownMenuTrigger aria-label={t('download')}>
 										<Download />
 									</DropdownMenuTrigger>
 									<DropdownMenuContent>
@@ -611,18 +610,21 @@ export default function Graph({
 							<X
 								className="cursor-pointer"
 								onClick={() => {
-									searchParams.delete('date_to')
-									searchParams.delete('date_from')
-									searchParams.delete('aggregation')
-									setSearchParams(searchParams)
 									void navigate({
 										pathname: `/explore/${sensors[0].deviceId}`,
-										search: searchParams.toString(),
+										search: searchWithoutChartParams(searchParams.toString()),
 									})
 								}}
 							/>
 						</div>
 					</div>
+					<DwdComparisonControl
+						key={sensorId}
+						comparison={comparison}
+						aggregation={aggregation}
+						confirmed={confirmed}
+						onConfirm={() => setConfirmedSensor(sensorId)}
+					/>
 					{showingLatestOnly && (
 						<p
 							role="status"
