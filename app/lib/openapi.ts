@@ -1,7 +1,9 @@
 import {
+	type ZodOpenApiObject,
 	type ZodOpenApiPathItemObject,
 	type ZodOpenApiPathsObject,
 } from 'zod-openapi'
+import { apiDescription } from './openapi/description'
 import { generateIntegrationApiSpec } from './openapi/integrations'
 
 const DEV_SERVER = {
@@ -76,5 +78,38 @@ export const generateOpenApiServerSpec = (): {
 		},
 	]
 }
+
+export const generateRestApiSpec = (): ZodOpenApiObject => ({
+	openapi: '3.1.0',
+	info: {
+		title: 'openSenseMap API',
+		version: '1.0.0',
+		description: apiDescription,
+		license: {
+			name: 'Public Domain Dedication and License 1.0',
+			url: 'https://opendatacommons.org/licenses/pddl/summary/',
+		},
+	},
+	servers: generateOpenApiServerSpec(),
+	components: {
+		securitySchemes: {
+			bearerAuth: {
+				type: 'http',
+				scheme: 'bearer',
+				bearerFormat: 'JWT',
+				description:
+					'Paste the access token returned by POST /api/users/sign-in. Swagger adds the Bearer prefix.',
+			},
+			deviceApiKey: {
+				type: 'apiKey',
+				in: 'header',
+				name: 'Authorization',
+				description:
+					'For measurement uploads to devices with authentication enabled. Paste the raw device key from the device security settings.',
+			},
+		},
+	},
+	paths: generateOpenApiPathsSpec(),
+})
 
 export { generateIntegrationApiSpec }

@@ -34,19 +34,6 @@ import { postSingleMeasurement } from '~/services/measurement-service.server'
 import { MeasurementLocationSchema } from '~/lib/openapi/schemas/measurement'
 import { createMeasurementTiming } from '~/lib/measurement-timing.server'
 
-const PostSensorMeasurementHeaderParamsSchema = z
-	.object({
-		authorization: z.string().optional().meta({
-			description:
-				"Device's unique access token. Used as authorization token if the device has authentication enabled.",
-			example: 'my-device-access-token',
-		}),
-	})
-	.meta({
-		id: 'PostSensorMeasurementHeaderParams',
-		description: 'Headers accepted when posting a measurement to one sensor.',
-	})
-
 const PostSensorMeasurementRequestSchema = z
 	.object({
 		value: z
@@ -61,7 +48,7 @@ const PostSensorMeasurementRequestSchema = z
 
 		createdAt: IsoDateTimeSchema.optional().meta({
 			description:
-				'Measurement timestamp. Should conform to RFC 3339. Required when posting measurements with location values.',
+				'UTC timestamp in RFC 3339 format. Defaults to server time. Include the timestamp when sending a location to record when the reading was taken.',
 			example: '2026-05-22T12:00:00.000Z',
 		}),
 
@@ -81,14 +68,15 @@ const PostSensorMeasurementSuccessResponseSchema = z.string().meta({
 
 export const openapi: ZodOpenApiPathItemObject = {
 	post: {
+		operationId: 'postNewMeasurement',
 		tags: ['Measurements'],
 		summary: 'Post new measurement',
 		description:
-			'Posts one new measurement to a specific sensor of a device. The request body contains the measured value and can optionally include a timestamp and measurement location.',
+			'Send one value to a sensor that belongs to the device. If device authentication is enabled, send the raw device key in `Authorization`. Omit `createdAt` to use server time. The server rejects timestamps more than 30 seconds in the future. Location arrays use `[longitude, latitude, height?]` with height in meters above sea level. To upload several readings, use `POST /api/boxes/{deviceId}/data`.',
+		security: [{ deviceApiKey: [] }, {}],
 
 		requestParams: {
 			path: DeviceSensorPathParamsSchema,
-			header: PostSensorMeasurementHeaderParamsSchema,
 		},
 
 		requestBody: {
@@ -96,6 +84,17 @@ export const openapi: ZodOpenApiPathItemObject = {
 			content: {
 				'application/json': {
 					schema: PostSensorMeasurementRequestSchema,
+					examples: {
+						current: { summary: 'Use server time', value: { value: 21.5 } },
+						located: {
+							summary: 'Reading with time and location',
+							value: {
+								value: 21.5,
+								createdAt: '2026-05-22T12:00:00Z',
+								location: [7.684, 51.972, 66.6],
+							},
+						},
+					},
 				},
 			},
 		},
