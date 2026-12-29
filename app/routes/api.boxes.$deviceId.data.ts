@@ -24,20 +24,19 @@ import {
 } from '~/lib/openapi/errors'
 
 import { DevicePathParamsSchema } from '~/lib/openapi/schemas/common'
+import { measurementUploadDescription } from '~/lib/openapi/description'
 import { MeasurementLocationSchema } from '~/lib/openapi/schemas/measurement'
 
 const PostDeviceDataQueryParamsSchema = z
 	.object({
 		luftdaten: z.string().optional().meta({
 			description:
-				'Presence flag. If present, the request body is decoded using the luftdaten decoder. The parameter value is ignored.',
-			example: '',
+				'Set to `true` for Sensor.Community JSON. Omit the parameter entirely for other formats.',
 		}),
 
 		hackair: z.string().optional().meta({
 			description:
-				'Presence flag. If present, the request body is decoded using the hackAIR decoder. The parameter value is ignored.',
-			example: '',
+				'Set to `true` for hackAIR JSON. Takes precedence over `luftdaten`. Omit the parameter entirely for other formats.',
 		}),
 	})
 	.meta({
@@ -47,21 +46,20 @@ const PostDeviceDataQueryParamsSchema = z
 
 const PostDeviceDataHeaderParamsSchema = z
 	.object({
-		authorization: z.string().optional().meta({
-			description: 'Device API key or bearer-style authorization value.',
-			example: 'Bearer device-api-key-or-token',
-		}),
-
 		'x-osem-device-api-key': z.string().optional().meta({
 			description:
-				'Alternative HTTP header for authorizing a device when the Authorization header cannot be used.',
-			example: 'device-api-key',
+				'Alternative device key header. The server uses this only when `Authorization` is absent.',
 		}),
 	})
 	.meta({
 		id: 'PostDeviceDataHeaderParams',
 		description: 'Headers accepted when posting measurements to a device.',
 	})
+
+const NumericValueSchema = z.union([z.number(), z.string()]).meta({
+	description: 'Measured value as a number or numeric string.',
+	example: 21.5,
+})
 
 const MeasurementJsonArrayItemSchema = z
 	.object({
@@ -75,10 +73,7 @@ const MeasurementJsonArrayItemSchema = z
 			example: '5bdbe70f55d0ad001a04edc9',
 		}),
 
-		value: z.union([z.number(), z.string()]).meta({
-			description: 'Measurement value.',
-			example: 21.5,
-		}),
+		value: NumericValueSchema,
 
 		createdAt: z.iso.datetime().optional().meta({
 			description: 'Measurement timestamp. Defaults to current server time.',
@@ -89,17 +84,21 @@ const MeasurementJsonArrayItemSchema = z
 	})
 	.meta({
 		id: 'MeasurementJsonArrayItem',
-		description: 'Single measurement in JSON array notation.',
+		description: 'Supply either `sensor_id` or its legacy alias `sensor`.',
+		override: {
+			anyOf: [{ required: ['sensor_id'] }, { required: ['sensor'] }],
+		},
 	})
 
 const MeasurementJsonObjectValueSchema = z.union([
-	z.number(),
-	z.string(),
-	z.tuple([
-		z.union([z.number(), z.string()]),
-		z.iso.datetime().optional(),
-		MeasurementLocationSchema.optional(),
-	]),
+	NumericValueSchema,
+	z
+		.tuple([
+			NumericValueSchema,
+			z.iso.datetime().optional(),
+			MeasurementLocationSchema.optional(),
+		])
+		.meta({ override: { minItems: 1, maxItems: 3, items: false } }),
 ])
 
 const MeasurementJsonObjectSchema = z
@@ -108,22 +107,38 @@ const MeasurementJsonObjectSchema = z
 		id: 'MeasurementJsonObject',
 		description:
 			'JSON object notation. Object keys are sensor IDs. Values can be a measurement value or [value, createdAt?, location?].',
-		example: {
-			'5bdbe70f55d0ad001a04edc9': 21.5,
-			'5bdbe70f55d0ad001a04edc8': [
-				42.1,
-				'2026-05-22T12:00:00.000Z',
-				[7.684, 51.972, 66.6],
-			],
-		},
 	})
 
 const PostDeviceDataJsonRequestSchema = z
-	.union([z.array(MeasurementJsonArrayItemSchema), MeasurementJsonObjectSchema])
+	.union([
+		z.array(MeasurementJsonArrayItemSchema),
+		MeasurementJsonObjectSchema,
+		z
+			.object({
+				sensordatavalues: z.array(
+					z.object({
+						value_type: z.string(),
+						value: NumericValueSchema,
+					}),
+				),
+			})
+			.meta({
+				id: 'LuftdatenMeasurements',
+				description: 'Requires `?luftdaten=true`.',
+			}),
+		z
+			.object({
+				reading: z.record(z.string(), NumericValueSchema),
+			})
+			.meta({
+				id: 'HackAirMeasurements',
+				description: 'Requires `?hackair=true`.',
+			}),
+	])
 	.meta({
 		id: 'PostDeviceDataJsonRequest',
 		description:
-			'Measurements submitted as JSON array notation or JSON object notation.',
+			'JSON array, sensor ID map, Sensor.Community or hackAIR payload.',
 	})
 
 const PostDeviceDataSuccessResponseSchema = z
@@ -136,18 +151,20 @@ const PostDeviceDataSuccessResponseSchema = z
 
 const PostDeviceDataCsvRequestSchema = z.string().meta({
 	id: 'PostDeviceDataCsvRequest',
-	description:
-		'CSV measurements, one measurement per line: sensorId,value,createdAt?,lng?,lat?,height?.',
-	example:
-		'5bdbe70f55d0ad001a04edc9,21.5,2026-05-22T12:00:00.000Z,7.684,51.972,66.6',
+	description: 'One reading per line, without a header row.',
+	example: [
+		'5bdbe70f55d0ad001a04edc9,21.5',
+		'5bdbe70f55d0ad001a04edc8,42.1,2026-05-22T12:00:00Z,7.684,51.972,66.6',
+	].join('\n'),
 })
 
 export const openapi: ZodOpenApiPathItemObject = {
 	post: {
-		tags: ['Sensors'],
+		operationId: 'postNewMeasurements',
+		tags: ['Measurements'],
 		summary: 'Post multiple new measurements to a device',
-		description:
-			'Posts multiple measurements to a device. Supports JSON array notation, JSON object notation, CSV, luftdaten-compatible JSON, hackAIR-compatible JSON, and sbx binary formats.',
+		description: measurementUploadDescription,
+		security: [{ deviceApiKey: [] }, {}],
 
 		requestParams: {
 			path: DevicePathParamsSchema,
@@ -160,6 +177,49 @@ export const openapi: ZodOpenApiPathItemObject = {
 			content: {
 				'application/json': {
 					schema: PostDeviceDataJsonRequestSchema,
+					examples: {
+						array: {
+							summary: 'Array of readings',
+							value: [
+								{ sensor_id: '5bdbe70f55d0ad001a04edc9', value: 21.5 },
+								{
+									sensor_id: '5bdbe70f55d0ad001a04edc8',
+									value: 42.1,
+									createdAt: '2026-05-22T12:00:00Z',
+									location: [7.684, 51.972, 66.6],
+								},
+							],
+						},
+						object: {
+							summary: 'Object keyed by sensor ID',
+							value: {
+								'5bdbe70f55d0ad001a04edc9': 21.5,
+								'5bdbe70f55d0ad001a04edc8': [
+									42.1,
+									'2026-05-22T12:00:00Z',
+									[7.684, 51.972, 66.6],
+								],
+							},
+						},
+						luftdaten: {
+							summary: 'Sensor.Community (set luftdaten=true)',
+							value: {
+								sensordatavalues: [
+									{ value_type: 'SDS_P1', value: '5.38' },
+									{ value_type: 'SDS_P2', value: '4.98' },
+								],
+							},
+						},
+						hackair: {
+							summary: 'hackAIR (set hackair=true)',
+							value: {
+								reading: {
+									PM10_AirPollutantValue: '5.38',
+									'PM2.5_AirPollutantValue': '4.98',
+								},
+							},
+						},
+					},
 				},
 
 				'text/csv': {
@@ -171,7 +231,7 @@ export const openapi: ZodOpenApiPathItemObject = {
 						type: 'string',
 						format: 'binary',
 						description:
-							'Binary sbx-bytes payload. Each measurement is 16 bytes: 12-byte sensor id + 4-byte float32 value.',
+							'16 bytes per record. A 12-byte sensor ID followed by a little-endian float32 value.',
 					},
 				},
 
@@ -180,7 +240,7 @@ export const openapi: ZodOpenApiPathItemObject = {
 						type: 'string',
 						format: 'binary',
 						description:
-							'Binary sbx-bytes-ts payload. Each measurement is 20 bytes: 12-byte sensor id + 4-byte float32 value + 4-byte Unix timestamp.',
+							'20 bytes per record. A 12-byte sensor ID followed by a little-endian float32 value and a little-endian uint32 Unix timestamp in seconds.',
 					},
 				},
 			},
