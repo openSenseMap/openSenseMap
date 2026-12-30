@@ -19,6 +19,11 @@ import {
 } from 'react-router'
 import { type Route } from './+types/explore'
 import Map from '~/components/map'
+import {
+	InterpolationControl,
+	InterpolationLayer,
+	type Interpolation,
+} from '~/components/map/interpolation'
 import { phenomenonLayers, defaultLayer } from '~/components/map/layers'
 import Legend, { type LegendValue } from '~/components/map/legend'
 import {
@@ -515,6 +520,7 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 	const { mapPreferences, userDeviceLocations } = useRootRouteLoaderData()
 	const { t } = useTranslation()
 	const mapRef = useRef<MapRef | null>(null)
+	const [interpolation, setInterpolation] = useState<Interpolation | null>(null)
 	const appliedInitialMyAreaRef = useRef(false)
 	// MapLibre markers are imperative DOM nodes, so refs avoid stale React state.
 	const clusterMarkersRef = useRef<Record<string, ClusterMarkerRecord>>({})
@@ -1062,7 +1068,10 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 						<span>{t('updating_map_results')}</span>
 					</div>
 				)}
-				{/* <Header devices={devices} /> */}
+				<InterpolationControl
+					result={interpolation}
+					onChange={setInterpolation}
+				/>
 				{selectedPheno && (
 					<Legend
 						title={selectedPheno.label.item[0].text}
@@ -1188,6 +1197,14 @@ export default function Explore({ loaderData }: Route.ComponentProps) {
 						</Source>
 					)}
 
+					{interpolation && (
+						<InterpolationLayer
+							result={interpolation}
+							beforeId={
+								selectedPheno ? 'phenomenon-layer' : DEVICE_CLUSTER_LAYER_ID
+							}
+						/>
+					)}
 					{selectedDevice && deviceId && (
 						<BoxMarker
 							key={`device-${selectedDevice.properties.id}`}

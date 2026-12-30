@@ -22,16 +22,8 @@ export const apiRoutes: { noauth: RouteInfo[]; auth: RouteInfo[] } = {
 			method: 'GET',
 			tosExempt: true,
 		},
-		// {
-		//   path: `statistics/idw`,
-		//   method: "GET",
-
-		// },
-		// {
-		//   path: `statistics/descriptive`,
-		//   method: "GET",
-
-		// },
+		{ path: '/statistics/idw', method: 'GET', tosExempt: true },
+		{ path: '/statistics/descriptive', method: 'GET', tosExempt: true },
 		{
 			path: `boxes`,
 			method: 'GET',
